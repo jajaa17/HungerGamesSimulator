@@ -124,3 +124,24 @@ test('interactive prequel leaves interviews for the player, and the parade knows
   assert.equal(iv.events.length, 0);
   assert.ok(stages.find(s => s.key === 'parade').events.filter(e => e.district).every(e => e.costume));
 });
+
+test('two-victor Games crown exactly two, with or without fated picks', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { g } = play(["74th", "75th", "50th"][seed % 3], seed, { victorCount: 2 });
+    assert.ok(g.finished);
+    assert.equal(g.victors.length, 2);
+    assert.equal(g.tributes.filter(t => t.alive).length, 2);
+  }
+});
+
+test('random two-victor pairs make sense: district partners or allies, crowned together', () => {
+  let same = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const { g } = play(['74th', '50th', 'custom'][seed % 3], seed, { victorCount: 2 });
+    assert.deepEqual([...g.victors].sort(), [...g.destined].sort());
+    const [a, b] = g.victors.map(id => g.tributes[id]);
+    if (a.district === b.district) same++;
+    else assert.ok(a.career === b.career || g.bonds.some(x => x.ids?.includes(a.id) && x.ids?.includes(b.id)));
+  }
+  assert.ok(same >= 8);
+});

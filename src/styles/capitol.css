@@ -464,3 +464,8 @@ html { overflow-x: hidden; }
 .header-row .capitol-brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .header-row > div { flex-shrink: 0; }
 @media (max-width: 359.98px) { .capitol-brand small { display: none; } }
+.chron-year { min-width: 48px; font-size: 1.5rem; }
+.chron-faces .portrait { flex-shrink: 0; }
+.chron-faces .portrait + .portrait { margin-left: -12px; box-shadow: 0 0 0 2px #15131a; }
+@media (max-width: 575.98px) { .chron-year { min-width: 40px; font-size: 1.25rem; } .chronicle-year .fw-semibold { font-size: .9rem; } }
+.portrait { aspect-ratio: 1 / 1; flex-shrink: 0; }

@@ -5,13 +5,13 @@ import { audio } from '../audio/audio.js';
 // No portrait (or a broken link): the Capitol seal over the tribute's district colour,
 // with the district number on a ribbon.
 const fallbackCache = new Map();
-function fallbackSvg(t) {
+function fallbackSvg(t, round = false) {
   const d = t?.district || '?';
   const color = DISTRICTS[t?.district]?.color || '#777';
-  const key = `${d}|${color}`;
+  const key = `${d}|${color}|${round}`;
   if (fallbackCache.has(key)) return fallbackCache.get(key);
   const wings = 'M50 33l4 7-4 3-4-3z M50 44c-3 5-3 15 0 24c3-9 3-19 0-24z M47 46C35 42 25 44 19 51c9-2 17-1 26 4z M53 46C65 42 75 44 81 51c-9-2-17-1-26 4z M46 54C37 54 29 58 25 64c7-3 14-4 21-3z M54 54C63 54 71 58 75 64c-7-3-14-4-21-3z M50 68l-5 9 5-3 5 3z';
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><radialGradient id='b' cx='.5' cy='.35' r='.8'><stop offset='0' stop-color='${color}' stop-opacity='.55'/><stop offset='1' stop-color='#0b0a0e'/></radialGradient><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#f6e3a0'/><stop offset='.5' stop-color='#d4af37'/><stop offset='1' stop-color='#8a6a1d'/></linearGradient></defs><rect width='100' height='100' fill='url(#b)'/><circle cx='50' cy='52' r='34' fill='none' stroke='url(#g)' stroke-width='2.4'/><circle cx='50' cy='52' r='29' fill='none' stroke='url(#g)' stroke-width='.8' stroke-dasharray='1.5 2.5'/><path d='${wings}' fill='url(#g)' transform='translate(0 2)'/><rect x='5' y='79' width='90' height='17' rx='2' fill='${color}' stroke='url(#g)' stroke-width='1'/><text x='50' y='92' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='12' letter-spacing='.5' fill='#fff' stroke='#000' stroke-width='1.6' paint-order='stroke' stroke-linejoin='round'>DISTRICT ${d}</text></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><defs><radialGradient id='b' cx='.5' cy='.35' r='.8'><stop offset='0' stop-color='${color}' stop-opacity='.55'/><stop offset='1' stop-color='#0b0a0e'/></radialGradient><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#f6e3a0'/><stop offset='.5' stop-color='#d4af37'/><stop offset='1' stop-color='#8a6a1d'/></linearGradient></defs><rect width='100' height='100' fill='url(#b)'/><g transform='${round ? 'translate(14 8) scale(.72)' : ''}'><circle cx='50' cy='52' r='34' fill='none' stroke='url(#g)' stroke-width='2.4'/><circle cx='50' cy='52' r='29' fill='none' stroke='url(#g)' stroke-width='.8' stroke-dasharray='1.5 2.5'/><path d='${wings}' fill='url(#g)' transform='translate(0 2)'/></g>${round ? `<rect x='24' y='66' width='52' height='17' rx='2' fill='${color}' stroke='url(#g)' stroke-width='1'/><text x='50' y='79' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='13' fill='#fff' stroke='#000' stroke-width='1.6' paint-order='stroke' stroke-linejoin='round'>D${d}</text>` : `<rect x='5' y='79' width='90' height='17' rx='2' fill='${color}' stroke='url(#g)' stroke-width='1'/><text x='50' y='92' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='12' letter-spacing='.5' fill='#fff' stroke='#000' stroke-width='1.6' paint-order='stroke' stroke-linejoin='round'>DISTRICT ${d}</text>`}</svg>`;
   const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
   fallbackCache.set(key, url);
   return url;
@@ -20,7 +20,7 @@ function fallbackSvg(t) {
 export function Portrait({ t, size = 48, className = '', round = false, dead = false }) {
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [t?.portrait]);
-  const src = !t?.portrait || broken ? fallbackSvg(t) : t.portrait;
+  const src = !t?.portrait || broken ? fallbackSvg(t, round || className.includes('interview-portrait')) : t.portrait;
   return (
     <img src={src} alt={t?.name || ''} width={size} height={size} loading="lazy" referrerPolicy="no-referrer"
       onError={() => setBroken(true)}

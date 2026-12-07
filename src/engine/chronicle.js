@@ -106,6 +106,39 @@ export function randomRoster(perDistrict = 2) {
   return out;
 }
 
+// Every victor so far, newest first, without repeats.
+export function pastVictors(c) {
+  const seen = new Set(); const out = [];
+  [...c.history].reverse().forEach(h => h.victors.forEach(v => {
+    const k = `${v.name}|${v.district}`; if (seen.has(k)) return; seen.add(k);
+    out.push({ ...v, year: h.year });
+  }));
+  return out;
+}
+
+// Who becomes the Mockingjay. mockingjayMode: 'fate' (default, the engine decides),
+// 'year' (that year's victors) or 'chosen' (victors the player named).
+export function pickMockingjays(c, vs) {
+  const strip = v => ({ name: v.name, district: v.district, portrait: v.portrait, gender: v.gender });
+  const thisYear = vs.map(strip);
+  const pool = pastVictors(c);
+  if (c.mockingjayMode === 'year') return thisYear;
+  if (c.mockingjayMode === 'chosen') {
+    const chosen = (c.mockingjayPick || []).map(k => pool.find(v => `${v.name}|${v.district}` === k)).filter(Boolean).map(strip);
+    if (chosen.length) return chosen;
+  }
+  // Fate: usually the newest victor(s), sometimes an older victor the Capitol thought it had broken.
+  if (!pool.length || Math.random() < 0.5) return thisYear;
+  const weighted = pool.flatMap(v => Array(v.defiant ? 3 : 1).fill(v));
+  const first = weighted[Math.floor(Math.random() * weighted.length)];
+  const out = [first];
+  if (Math.random() < 0.35) {
+    const rest = pool.filter(v => v !== first);
+    if (rest.length) out.push(rest[Math.floor(Math.random() * rest.length)]);
+  }
+  return out.map(strip);
+}
+
 // Record a finished Games in the chronicle and advance the year.
 export function recordYear(c, g, { skipped = false } = {}) {
   const vs = g.victors.map(id => g.tributes[id]);
@@ -122,8 +155,8 @@ export function recordYear(c, g, { skipped = false } = {}) {
   const forced = c.forceRebellionAt != null && year >= c.forceRebellionAt;
   if (forced || (c.rebellionFrom && year >= c.rebellionFrom && sparks)) {
     c.ended = 'rebellion';
-    c.mockingjays = vs.map(v => ({ name: v.name, district: v.district, portrait: v.portrait, gender: v.gender }));
-    c.events.push({ year, kind: 'rebellion', text: `${vs.map(v => v.name).join(' and ')} became the Mockingjay. The districts rose, and this time they won.` });
+    c.mockingjays = pickMockingjays(c, vs);
+    c.events.push({ year, kind: 'rebellion', text: `${c.mockingjays.map(v => v.name).join(' and ')} became the Mockingjay. The districts rose, and this time they won.` });
     saveChronicle(c);
     return c;
   }
