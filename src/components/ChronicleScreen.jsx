@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FIRST_YEAR, LAST_YEAR, quellFor, skipYear, resetChronicle, yearSettings } from '../engine/chronicle.js';
+import { FIRST_YEAR, LAST_YEAR, quellFor, skipYear, resetChronicle, yearSettings, pastVictors } from '../engine/chronicle.js';
 import { Portrait, Seal } from './common.jsx';
 import { ordinal } from '../engine/simulation.js';
 
@@ -10,6 +10,12 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
   const s = !c.complete && !c.ended ? yearSettings(c) : null;
   const history = [...c.history].reverse();
   const events = c.events || [];
+  const victors = pastVictors(c);
+  const mode = c.mockingjayMode || 'fate';
+  const pick = c.mockingjayPick || [];
+  const vkey = v => `${v.name}|${v.district}`;
+  const years = []; for (let y = c.year; y <= LAST_YEAR; y++) years.push(y);
+  const setPick = (i, k) => { const next = [...pick]; if (k) next[i] = k; else next.splice(i, 1); setChronicle({ ...c, mockingjayPick: [...new Set(next.filter(Boolean))].slice(0, 2) }); };
 
   const skip = (n = 1) => {
     setBusy(true);
@@ -65,10 +71,10 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
             const ev = events.filter(e => e.year === h.year);
             return (
               <div key={i} className={`capitol-panel chronicle-year ${h.skipped ? 'skipped' : ''} p-3 mb-2`}>
-                <div className="d-flex align-items-center gap-3">
-                  <div className="font-display text-gold" style={{ minWidth: 56, fontSize: '1.6rem' }}>{h.year}</div>
-                  <div className="d-flex gap-2">{h.victors.map((v, j) => <Portrait key={j} t={{ ...v, id: j }} size={48} round />)}</div>
-                  <div className="flex-fill">
+                <div className="d-flex align-items-center gap-2 gap-sm-3">
+                  <div className="font-display text-gold flex-shrink-0 chron-year">{h.year}</div>
+                  <div className="d-flex flex-shrink-0 chron-faces">{h.victors.map((v, j) => <Portrait key={j} t={{ ...v, id: j }} size={44} round />)}</div>
+                  <div className="flex-fill min-w-0">
                     <div className="fw-semibold">{h.victors.map(v => `${v.name} (D${v.district})`).join(' & ')}</div>
                     <div className="tiny text-muted-capitol">{h.title}{h.skipped ? ' · simulated' : ''}{h.note ? ` · ${h.note}` : ''}</div>
                   </div>
@@ -100,11 +106,26 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
             {c.forceRebellionAt != null && (
               <div className="d-flex align-items-center gap-2 mt-1">
                 <span className="small text-muted-capitol">after the Games of year</span>
-                <input type="number" className="form-control form-control-sm" style={{ width: 80 }} min={c.year} max={LAST_YEAR} value={c.forceRebellionAt}
-                  onChange={e => setChronicle({ ...c, forceRebellionAt: Math.min(LAST_YEAR, Math.max(c.year, Number(e.target.value) || c.year)) })} />
+                <select className="form-select form-select-sm" style={{ width: 96 }} value={c.forceRebellionAt}
+                  onChange={e => setChronicle({ ...c, forceRebellionAt: Number(e.target.value) })}>
+                  {years.map(y => <option key={y} value={y}>{y}</option>)}
+                </select>
               </div>
             )}
-            <div className="tiny text-muted-capitol mt-1 mb-3">That year's victor(s) become the Mockingjay and overthrow the Capitol. Leave it off and it only happens in rare timelines.</div>
+            <div className="tiny text-muted-capitol mt-1 mb-2">Leave it off and the rebellion only happens in rare timelines.</div>
+            <label className="form-label small text-muted-capitol mb-1">Who becomes the Mockingjay</label>
+            <select className="form-select form-select-sm mb-2" value={mode} onChange={e => setChronicle({ ...c, mockingjayMode: e.target.value })}>
+              <option value="fate">Leave it to fate (the engine picks)</option>
+              <option value="year">The victor(s) of that year</option>
+              <option value="chosen" disabled={!victors.length}>A victor I choose</option>
+            </select>
+            {mode === 'chosen' && [0, 1].map(i => (i === 0 || pick[0]) && (
+              <select key={i} className="form-select form-select-sm mb-2" value={pick[i] || ''} onChange={e => setPick(i, e.target.value)}>
+                <option value="">{i === 0 ? 'Pick a victor...' : 'No second Mockingjay'}</option>
+                {victors.filter(v => i === 0 || vkey(v) !== pick[0]).map(v => <option key={vkey(v)} value={vkey(v)}>{v.name} (D{v.district}, {v.year})</option>)}
+              </select>
+            ))}
+            <div className="tiny text-muted-capitol mb-3">{mode === 'fate' ? 'Usually the newest victor, sometimes an older victor the Capitol thought it had broken.' : mode === 'year' ? 'Whoever wins the Games the rebellion follows becomes the Mockingjay.' : 'Pick up to two victors from your timeline. Win more Games to unlock more.'}</div>
 
             <div className="panel-title mb-2">Start a new timeline</div>
             <div className="d-flex gap-2">

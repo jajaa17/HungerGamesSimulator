@@ -28,6 +28,7 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
     mainCharacters: options.mainCharacters || [],
     favoredDistricts: options.favoredDistricts || [],
     headGamemaker: options.headGamemaker || '',
+    victorCount: options.victorCount === 2 ? 2 : 1,
   };
   const tributes = roster.map((r, i) => {
     const base = ARCHETYPES[r.archetype]?.stats || ARCHETYPES.Forager.stats;
@@ -56,7 +57,38 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
     hazardLog: [],
   };
   initControl(game, options.controlRole || 'observer', { gamemaker: settings.headGamemaker || 'the Head Gamemaker' });
+  chooseDestinedPair(game);
   return game;
+}
+
+// Two-Victor Games where the player didn't pick both: the story secretly picks a pair that
+// makes sense. District partners (like Katniss and Peeta), or allies from different districts
+// (two Careers, or a pair who bonded in training). They are kept alive and pulled together.
+function chooseDestinedPair(g) {
+  const { settings: st, tributes: T, rng: r } = g;
+  if (st.victorCount !== 2 || st.fatedVictors.length >= 2 || T.length < 2) return;
+  const first = st.fatedVictors.length ? T[st.fatedVictors[0]] : null;
+  const bondPairs = g.bonds.map(b => (b.ids ? b.ids : (b.names || []).map(n => T.find(t => t.name === n)?.id)).filter(id => id != null))
+    .filter(ids => ids.length >= 2 && (!first || ids.includes(first.id)));
+  let pair;
+  const roll = r.int(1, 100);
+  if (roll <= 55) { // district partners
+    const pool = first ? [first] : T;
+    const a = first || r.pick(pool.filter(t => T.some(o => o !== t && o.district === t.district)));
+    const mates = a ? T.filter(o => o !== a && o.district === a.district) : [];
+    if (a && mates.length) pair = [a, r.pick(mates)];
+  } else if (roll <= 75 && bondPairs.length) { // a pair who bonded before the Games
+    const ids = r.shuffle([...r.pick(bondPairs)]);
+    const a = first || T[ids[0]];
+    pair = [a, T[ids.find(id => id !== a.id)]];
+  } else { // allies from different districts: two Careers, or two outsiders
+    const a = first || r.pick(T);
+    const others = T.filter(o => o.district !== a.district && (a.career ? o.career : !o.career));
+    pair = [a, r.pick(others.length ? others : T.filter(o => o !== a))];
+  }
+  if (!pair || !pair[1]) pair = [first || T[0], T.find(o => o !== (first || T[0]))];
+  g.destined = pair.map(t => t.id);
+  if (!pair.every(t => t.career)) g.bonds.push({ ids: [...g.destined], chance: 1, after: 1 });
 }
 
 // ---------- helpers ----------
@@ -65,7 +97,9 @@ const byId = (g, id) => g.tributes[id];
 const alliesOf = (g, t) => (t.alliance == null ? [] :
   (g.alliances.find(a => a.id === t.alliance)?.members || []).filter(id => id !== t.id).map(id => byId(g, id)).filter(x => x.alive));
 const isAlly = (a, b) => a.alliance != null && a.alliance === b.alliance;
-const fated = (g, t) => g.settings.fatedVictors.includes(t.id) || !!g.control?.protectedNow?.has(t.id);
+// How many tributes the Games end with: one Victor, or two when the player asked for two.
+const floorOf = g => (g.settings.victorCount === 2 ? 2 : 1);
+const fated = (g, t) => g.settings.fatedVictors.includes(t.id) || !!g.destined?.includes(t.id) || !!g.control?.protectedNow?.has(t.id);
 const hasStatus = (t, s) => t.status.includes(s);
 const addStatus = (t, s) => { if (!t.status.includes(s)) t.status.push(s); };
 const dropStatus = (t, s) => { t.status = t.status.filter(x => x !== s); };
@@ -101,7 +135,7 @@ function leaveAlliance(g, t) {
 
 function kill(g, phase, ev, victim, { killer = null, cause, memoir }) {
   if (!victim.alive) return false;
-  if (alive(g).length <= 1) return false; // the Games always end with a Victor
+  if (alive(g).length <= floorOf(g)) return false; // the Games always end with a Victor
   if (fated(g, victim)) { victim.health = Math.max(victim.health, 8); return false; }
   victim.alive = false; victim.health = 0;
   victim.death = {
@@ -174,7 +208,7 @@ function duelCore(g, phase, ev, a, b, opts = {}) {
   const add = s => { ev.text += (ev.text ? ' ' : '') + fill(s, ctx, r); };
   if (!opts.silentOpen) add(r.fresh('atk-' + (a.weapon || 'none'), aw.attack));
   if (helpers.length) add(helpers.length === 1 ? fill('{C} closed in from the side.', { C: helpers[0] }, r) : 'The rest of the pack fanned out to cut off any escape.');
-  const lethalLine = diff > 2 || (diff > 0 && b.health < 35);
+  const lethalLine = (diff > 2 || (diff > 0 && b.health < 35)) && alive(g).length > floorOf(g);
   if (lethalLine) {
     add(r.fresh('kill-' + (a.weapon || 'none'), aw.kill));
     kill(g, phase, ev, b, { killer: a, cause: `killed by ${a.name}`, memoir: r.pick(aw.memoir) });
@@ -247,11 +281,11 @@ function newPhase(g, kind, label) {
 
 function checkEnd(g, phase) {
   const left = alive(g);
-  if (g.settings.ruleChange && g.rule.announced && !g.finished && left.length === 2 && left[0].district === left[1].district && isAlly(left[0], left[1])) {
+  if (floorOf(g) === 1 && g.settings.ruleChange && g.rule.announced && !g.finished && left.length === 2 && left[0].district === left[1].district && isAlly(left[0], left[1])) {
     finishRuleChange(g, phase, left);
     return;
   }
-  if (left.length === 2 && g.settings.fatedVictors.length === 2 && left.every(t => fated(g, t))) {
+  if (left.length === 2 && (floorOf(g) === 2 || (g.settings.fatedVictors.length === 2 && left.every(t => fated(g, t))))) {
     const [a, b] = left;
     if (!isAlly(a, b)) event(g, phase, 'alliance', fill('Only {A} and {B} were left. They faced each other across the clearing, and neither raised a weapon.', { A: a, B: b }, g.rng), { ids: [a.id, b.id] });
     event(g, phase, 'gamemaker', fill('For a long moment the arena was silent. Then the trumpets: "Ladies and gentlemen, in an unprecedented decision, the Gamemakers present the victors of the {n} Hunger Games: {A} and {B}!" Somewhere in the Capitol, the President was not smiling.', { A: a, B: b, n: ordinal(g.settings.gameNumber) }, g.rng), { ids: [a.id, b.id] });
@@ -320,7 +354,7 @@ function runBloodbath(g, phase) {
   const fights = Math.max(1, Math.round(runners.length * 0.85 + edge.length * 0.25));
   for (let i = 0; i < fights; i++) {
     const pool = runners.filter(t => t.alive);
-    if (pool.length < 1 || alive(g).length <= 1) break;
+    if (pool.length < 1 || alive(g).length <= floorOf(g)) break;
     const attacker = r.weighted(pool.map(t => [t, t.stats.combat + (t.career ? 4 : 0)]));
     const targets = [...pool, ...edge.filter(t => t.alive && r.chance(0.6))]
       .filter(t => t.id !== attacker.id && !(attacker.career && t.career));
@@ -338,7 +372,7 @@ function runBloodbath(g, phase) {
   fleers.concat(edge).filter(t => t.alive).forEach(t => {
     if (throwers.length && r.chance(0.12)) {
       const a = r.pick(throwers);
-      if (!a.alive || alive(g).length <= 1) return;
+      if (!a.alive || alive(g).length <= floorOf(g)) return;
       const ev = event(g, phase, 'bloodbath', fill('{B} was nearly at the treeline when {A} turned.', { A: a, B: t }, r), { ids: [a.id, t.id] });
       duel(g, phase, ev, a, t, { bloodbath: true, silentOpen: true });
     }
@@ -494,7 +528,7 @@ function runDayNight(g, phase, night) {
   const quiet = [];
   g.huntBudget = Math.max(1, Math.round(alive(g).length / (night ? 7 : 5)));
   r.shuffle(alive(g)).forEach(t => {
-    if (!t.alive || processed.has(t.id) || g.finished || alive(g).length <= 1) return;
+    if (!t.alive || processed.has(t.id) || g.finished || alive(g).length <= floorOf(g)) return;
     act(g, phase, t, night, processed, quiet);
   });
 
@@ -536,7 +570,7 @@ function runFeast(g, phase, processed) {
   const goers = alive(g).filter(t => t.career || t.health < 60 || t.hunger > 55 || t.thirst > 55 || r.chance(0.2));
   if (!goers.length) { event(g, phase, 'feast', 'No one came. The Gamemakers would not forgive that.'); return; }
   r.shuffle(goers).forEach(t => {
-    if (!t.alive || processed.has(t.id) || alive(g).length <= 1) return;
+    if (!t.alive || processed.has(t.id) || alive(g).length <= floorOf(g)) return;
     processed.add(t.id);
     const enemies = goers.filter(o => o.alive && o.id !== t.id && !isAlly(o, t) && !processed.has(o.id));
     if (enemies.length && r.chance(0.55)) {
@@ -578,7 +612,7 @@ function resolveHazard(g, phase, processed, h, target, ordered) {
   if (!h.death) return;
   if (!victims.length) { ev.text += ' Every tribute in range scrambled clear, this time.'; return; }
   victims.forEach(t => {
-    if (!t.alive || alive(g).length <= 1) return;
+    if (!t.alive || alive(g).length <= floorOf(g)) return;
     processed.add(t.id);
     const saves = h.save.reduce((n, k) => n + t.stats[k], 0) / Math.max(1, h.save.length);
     const deathP = fated(g, t) ? 0 : clamp(h.lethality - (saves - 5) * 0.06 - (t.health - 60) / 300, 0.05, 0.9);

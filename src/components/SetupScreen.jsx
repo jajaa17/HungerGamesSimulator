@@ -36,7 +36,14 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   const toggleMain = i => setMains(m => (m.includes(i) ? m.filter(x => x !== i) : [...m, i].slice(-4)));
   const favored = settings.favoredDistricts || [];
   const toggleFav = d => setSettings(s => ({ ...s, favoredDistricts: favored.includes(d) ? favored.filter(x => x !== d) : [...favored, d] }));
-  const toggleFate = i => setFated(f => (f.includes(i) ? f.filter(x => x !== i) : [...f, i].slice(-2)));
+  const victorCount = settings.victorCount === 2 ? 2 : 1;
+  const setVictorCount = n => { setSettings(s => ({ ...s, victorCount: n })); if (n === 1) setFated(f => f.slice(-1)); };
+  const toggleFate = i => setFated(f => {
+    if (f.includes(i)) return f.filter(x => x !== i);
+    const next = [...f, i].slice(-2);
+    if (next.length === 2) setSettings(s => ({ ...s, victorCount: 2 }));
+    return next;
+  });
   const add = d => setRoster(r => [...r, { name: randomName('Female', d), district: d, gender: 'Female', career: CAREER_DISTRICTS.includes(d), archetype: 'Forager', signature: null, stats: {}, portrait: '' }]);
 
   const randomizeNames = () => setRoster(r => { const taken = new Set(); return r.map(t => { const n = randomName(t.gender, t.district, taken); taken.add(n); return { ...t, name: n, signature: null, stats: {} }; }); });
@@ -73,7 +80,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   });
 
   const canStart = roster.length >= 2;
-  const start = () => onStart({ roster, settings: { ...settings, fatedVictors: fated, mainCharacters: mains, favoredDistricts: favored }, preset: PRESETS[presetId], presetId, fated });
+  const start = () => onStart({ roster, settings: { ...settings, gameNumber: Number(settings.gameNumber) || 1, fatedVictors: fated, mainCharacters: mains, favoredDistricts: favored }, preset: PRESETS[presetId], presetId, fated });
 
   return (
     <div className="container-xxl pb-5">
@@ -109,7 +116,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
             <div className="row g-2 mb-2">
               <div className="col-5">
                 <label className="form-label tiny text-muted-capitol mb-1">Games number</label>
-                <input type="number" className="form-control" min="1" max="999" value={settings.gameNumber} onChange={e => setSettings(s => ({ ...s, gameNumber: Number(e.target.value) || 1 }))} />
+                <input type="number" inputMode="numeric" className="form-control" min="1" max="999" value={settings.gameNumber} onChange={e => setSettings(s => ({ ...s, gameNumber: e.target.value === '' ? '' : Math.min(999, Math.max(0, Number(e.target.value) || 0)) }))} />
               </div>
               <div className="col-7">
                 <label className="form-label tiny text-muted-capitol mb-1">Arena</label>
@@ -160,12 +167,18 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
                 <input className="form-control form-control-sm" placeholder="Coriolanus Snow" value={settings.president || ''} disabled={!!chronicleYear} onChange={e => setSettings(s => ({ ...s, president: e.target.value }))} />
               </div>
             </div>
+            <label className="form-label tiny text-muted-capitol mb-1">How many Victors</label>
+            <div className="btn-group w-100 mb-1" role="group">
+              <button className={`btn btn-sm ${victorCount === 1 ? 'btn-gold' : 'btn-outline-gold'}`} onClick={() => setVictorCount(1)}>👑 One Victor</button>
+              <button className={`btn btn-sm ${victorCount === 2 ? 'btn-gold' : 'btn-outline-gold'}`} onClick={() => setVictorCount(2)}>👑👑 Two Victors</button>
+            </div>
+            <div className="tiny text-muted-capitol mb-2">{victorCount === 2 ? 'Two walk out together. Tap ✦ to choose them, or leave it to fate and the story picks a pair that makes sense: district partners, Career allies, or two who bonded in training.' : 'Classic rules: only one walks out.'}</div>
             <label className="form-label tiny text-muted-capitol mb-1">Fated Victor(s) (optional)</label>
             <div className="mb-1 small">
               {fated.length ? fated.map(i => <span key={i} className="badge bg-dark border border-gold text-gold me-1">✦ {roster[i]?.name}</span>) : <span className="text-muted-capitol">Left to the odds: anyone can win.</span>}
               {fated.length > 0 && <button className="btn btn-link btn-sm text-muted-capitol p-0 ms-1" onClick={() => setFated([])}>clear</button>}
             </div>
-            <div className="tiny text-muted-capitol mb-2">Tap ✦ on up to two tributes to write the ending. Two picks means two Victors. The arena still tries to kill them.</div>
+            <div className="tiny text-muted-capitol mb-2">Tap ✦ under a tribute's portrait to write the ending ({victorCount === 2 ? 'up to two' : 'one'}). The arena still tries to kill them.</div>
             <label className="form-label tiny text-muted-capitol mb-1 mt-1">Main characters (optional)</label>
             <div className="mb-1 small">
               {mains.length ? mains.map(i => <span key={i} className="badge bg-dark border text-info me-1" style={{ borderColor: '#9ec5ff' }}>★ {roster[i]?.name}</span>) : <span className="text-muted-capitol">None: the cameras follow everyone.</span>}

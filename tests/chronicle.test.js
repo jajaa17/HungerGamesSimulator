@@ -34,3 +34,18 @@ test('a chronicle can be skipped all the way to the 100th, and Snow dies first',
     if (c.ended) assert.ok(c.mockingjays.length >= 1);
   }
 });
+
+test('the player can name the Mockingjay, or leave it to fate', () => {
+  let c = newChronicle(76); c.forceRebellionAt = 79; c.rebellionFrom = null;
+  c.mockingjayMode = 'chosen'; c.mockingjayPick = ['Katniss Everdeen|12'];
+  while (!c.ended && !c.complete) c = skipYear(c);
+  assert.deepEqual(c.mockingjays.map(v => v.name), ['Katniss Everdeen']);
+  assert.match(c.events.find(e => e.kind === 'rebellion').text, /^Katniss Everdeen became the Mockingjay/);
+
+  for (let run = 0; run < 10; run++) {
+    let f = newChronicle(76); f.forceRebellionAt = 80; f.rebellionFrom = null;
+    while (!f.ended && !f.complete) f = skipYear(f);
+    assert.ok(f.mockingjays.length >= 1 && f.mockingjays.length <= 2);
+    assert.ok(f.mockingjays.every(m => f.history.some(h => h.victors.some(v => v.name === m.name))));
+  }
+});
