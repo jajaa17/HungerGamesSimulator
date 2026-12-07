@@ -5,11 +5,12 @@ import { makeRng } from './random.js';
 import { fill } from './text.js';
 import { WEAPONS, LOOT_WEAPONS, SUPPLIES } from './weapons.js';
 import { HAZARDS, ARENAS } from './hazards.js';
+import { MISHAPS } from './mishaps.js';
 import { ARCHETYPES, DISTRICTS, CAREER_DISTRICTS } from '../data/districts.js';
 import { initControl, applyOrders, presidentReview } from './control.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const INTENSITY = { off: 0, low: 0.18, standard: 0.35, brutal: 0.6 };
+const INTENSITY = { off: 0, low: 0.22, standard: 0.42, brutal: 0.65 };
 
 export function createGame(roster, options = {}, seed = Math.floor(Math.random() * 1e9)) {
   const rng = makeRng(seed);
@@ -589,6 +590,50 @@ function runFeast(g, phase, processed) {
   });
 }
 
+// The arena kills too: poison, falls, rivers, fever, cold.
+function doMishap(g, phase, t, night, ctx) {
+  const r = g.rng;
+  const pool = MISHAPS.filter(m => (!m.when || m.when(t)) && (!m.night || night));
+  const m = r.fresh('mishap', pool);
+  const saves = m.save.reduce((n, k) => n + t.stats[k], 0) / m.save.length;
+  const deathP = fated(g, t) ? 0 : clamp(m.lethality - (saves - 5) * 0.07 - (t.health - 60) / 250, 0.04, 0.8);
+  const roll = r.next();
+  const ev = event(g, phase, roll < deathP ? 'hazard' : 'survival', '', { ids: [t.id] });
+  if (roll < deathP && alive(g).length > floorOf(g)) {
+    ev.text = fill(r.pick(m.death), ctx, r);
+    kill(g, phase, ev, t, { cause: m.cause, memoir: m.memoir });
+  } else if (roll < deathP + 0.3) {
+    ev.text = fill(r.pick(m.hurt), ctx, r);
+    hurt(t, r.int(12, 28));
+    if (t.health <= 0) t.health = 5;
+  } else ev.text = fill(r.pick(m.safe), ctx, r);
+  return ev;
+}
+
+// A lone tribute runs into one of this arena's muttations or creatures.
+function doMutt(g, phase, t, night, processed) {
+  const r = g.rng;
+  const pool = HAZARDS.filter(h => g.settings.hazardSets.includes(h.games) && h.death && h.lone !== false && /mutt|wolf|bird|monkey|squirrel|snake|jacker|insect|hornet|crow|eel|moth|jabber/i.test(h.id + ' ' + h.name));
+  if (!pool.length) return doMishap(g, phase, t, night, { A: t, loc: loc(g), d: DISTRICTS[t.district]?.industry?.toLowerCase() });
+  const h = r.pick(pool);
+  const saves = h.save.reduce((n, k) => n + t.stats[k], 0) / Math.max(1, h.save.length);
+  const deathP = fated(g, t) ? 0 : clamp(h.lethality * 0.8 - (saves - 5) * 0.06 - (t.health - 60) / 300, 0.05, 0.75);
+  const roll = r.next();
+  const ev = event(g, phase, 'hazard', '', { ids: [t.id], hazard: h.name });
+  const allies = alliesOf(g, t);
+  if (roll < deathP && alive(g).length > floorOf(g)) {
+    ev.text = fill(`Alone at {loc}, {A} ran into ${h.name.toLowerCase()}. `, { A: t, loc: loc(g) }, r) + fill(r.pick(h.death), { A: t }, r);
+    if (allies.length && r.chance(0.3)) ev.text += ' ' + fill('{B} heard the screaming and got there too late.', { A: t, B: r.pick(allies) }, r);
+    kill(g, phase, ev, t, { cause: h.name, memoir: h.memoir });
+  } else if (roll < deathP + 0.35) {
+    ev.text = fill(r.pick(h.injury), { A: t }, r);
+    hurt(t, r.int(15, 30));
+    if (t.health <= 0) t.health = 5;
+  } else ev.text = fill(r.pick(h.escape), { A: t }, r);
+  processed.add(t.id);
+  return ev;
+}
+
 function runHazard(g, phase, night, processed, forced = null, target = null) {
   const r = g.rng;
   if (forced) return resolveHazard(g, phase, processed, forced, target, true);
@@ -743,6 +788,8 @@ function act(g, phase, t, night, processed, quiet) {
     ['mind', t.sanity < 45 ? 1.4 : 0.25],
     ['defy', t.defianceActs.length < 2 ? 0.06 + (t.sanity < 50 ? 0.1 : 0) + (t.mourning ? 0.9 : 0) + (left <= 3 ? 0.25 : 0) + (g.settings.arena === '50th' && left <= 3 ? 0.4 : 0) : 0],
     ['sabotage', !t.sabotaged && (t.stats.intellect >= 8 || t.defiance > 0 || t.weapon === 'wire') ? 0.1 + (left <= 6 ? 0.25 : 0) + (t.defiance > 0 ? 0.1 : 0) : 0],
+    ['mishap', left > 2 ? 1.0 + (t.health < 50 ? 0.25 : 0) + (t.hunger > 60 || t.thirst > 60 ? 0.3 : 0) : 0],
+    ['mutt', left > 2 && g.settings.intensity !== 'off' ? 0.55 : 0],
     ['quiet', night ? 3 : 1.6],
   ];
   const choice = r.weighted(options);
@@ -764,6 +811,8 @@ function act(g, phase, t, night, processed, quiet) {
     case 'raid': return doRaid(g, phase, t, ctx);
     case 'defy': return doDefy(g, phase, t, ctx);
     case 'sabotage': return doSabotage(g, phase, t, ctx, processed);
+    case 'mishap': return doMishap(g, phase, t, night, ctx);
+    case 'mutt': return doMutt(g, phase, t, night, processed);
     case 'ally': {
       const cands = alive(g).filter(o => o.id !== t.id && !o.career && o.alliance == null && !processed.has(o.id));
       if (!cands.length || !r.chance(0.6)) break;
