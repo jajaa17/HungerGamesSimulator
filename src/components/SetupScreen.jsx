@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { PRESETS } from '../data/presets.js';
-import { DISTRICTS, ARCHETYPE_LIST, GENDERS, CAREER_DISTRICTS } from '../data/districts.js';
+import { DISTRICTS, DISTRICT_IDS, ARCHETYPE_LIST, GENDERS, CAREER_DISTRICTS } from '../data/districts.js';
 import { randomName, randomPortrait } from '../data/names.js';
 import { ARENAS } from '../engine/hazards.js';
 import { Portrait, Seal } from './common.jsx';
@@ -187,7 +187,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
             <div className="tiny text-muted-capitol mb-2">Tap ★ on up to four tributes. Their one-on-one fights play as a featured scene with only the two of them on screen.</div>
             <label className="form-label tiny text-muted-capitol mb-1">Capitol favourites (optional)</label>
             <div className="hscroll mb-1">
-              {Array.from({ length: 12 }, (_, k) => k + 1).map(d => (
+              {DISTRICT_IDS.filter(d => d <= 12 || roster.some(t => Number(t.district) === d)).map(d => (
                 <button key={d} className={`btn btn-sm ${favored.includes(d) ? 'btn-gold' : 'btn-outline-gold'}`} onClick={() => toggleFav(d)}>D{d}</button>
               ))}
             </div>
@@ -281,7 +281,7 @@ function TributeEditor({ t, i, fated, toggleFate, main, toggleMain, update, remo
               {GENDERS.map(g => <option key={g}>{g}</option>)}
             </select>
             <select className="form-select" value={t.district} onChange={e => update(i, { district: Number(e.target.value) })} aria-label="District">
-              {Array.from({ length: 12 }, (_, k) => k + 1).map(d => <option key={d} value={d}>D{d}</option>)}
+              {DISTRICT_IDS.map(d => <option key={d} value={d}>D{d}</option>)}
             </select>
           </div>
           <div className="d-flex gap-1 align-items-center">

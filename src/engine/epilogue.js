@@ -102,6 +102,10 @@ export function buildMemoir(g) {
     return t + '.';
   }
 
+  T.filter(t => t.bodyDouble && !g.victors.includes(t.id)).forEach(t => paras.push(r.pick([
+    `${t.bodyDouble.original.replace(/ \(unnamed\)$/, '')} never even reached the arena. A chariot crash in the City Circle killed ${t.gender === 'Male' ? 'him' : t.gender === 'Female' ? 'her' : 'them'} before the Games began, and the Capitol sent someone else out under the same name. I never learned the real name of the one who took that place.`,
+    `The one we called ${t.bodyDouble.original.replace(/ \(unnamed\)$/, '')} in the arena wasn't. The real one died when the chariots crashed at the parade. The Capitol doesn't let a little thing like death spoil a schedule.`,
+  ])));
   const kills = victor.kills.length;
   paras.push(r.pick([
     `${partner ? `${partner.name} and I` : 'I'} walked out of that arena with ${kills} ${kills === 1 ? 'life' : 'lives'} on my hands. The Capitol gave me a crown for it.`,

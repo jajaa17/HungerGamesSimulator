@@ -51,7 +51,7 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
               <div className="font-display text-gold fs-4">{s.title}</div>
-              <div className="text-muted-capitol small">{s.perDistrict * 12} tributes · {s.preset ? 'the canon cast and arena' : 'new arena and new muttations'}{s.hazardSets.length > 1 ? ` · hazards from ${s.hazardSets.filter(x => x !== 'future').join(', ')} Games too` : ''}</div>
+              <div className="text-muted-capitol small">{s.roster.length} tributes{s.districts === 13 ? ' from 13 districts' : ''} · {s.preset ? 'the canon cast and arena' : 'new arena and new muttations'}{s.hazardSets.length > 1 ? ` · hazards from ${s.hazardSets.filter(x => x !== 'future').join(', ')} Games too` : ''}</div>
               {quell && <div className="mt-2 font-serif fs-5 text-gold-pale"><span className="ev-badge ev-defiance me-2">Quarter Quell</span>“{quell.text}”</div>}
             </div>
             <div className="d-flex gap-2 flex-wrap">
@@ -79,7 +79,7 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
                     <div className="tiny text-muted-capitol">{h.title}{h.skipped ? ' · simulated' : ''}{h.note ? ` · ${h.note}` : ''}</div>
                   </div>
                 </div>
-                {ev.map((e, k) => <div key={k} className={`mt-2 font-serif ${e.kind === 'rebellion' ? 'text-gold' : 'text-crimson'}`}>{e.kind === 'snow' ? '🥀 ' : '🕊 '}{e.text}</div>)}
+                {ev.map((e, k) => <div key={k} className={`mt-2 font-serif ${e.kind === 'rebellion' ? 'text-gold' : e.kind === 'd13' ? 'text-gold-pale' : 'text-crimson'}`}>{e.kind === 'snow' ? '🥀 ' : e.kind === 'd13' ? '☢ ' : '🕊 '}{e.text}</div>)}
               </div>
             );
           })}
@@ -94,6 +94,7 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
               <li>Past victors return as mentors for their districts.</li>
               <li>New Games use new arenas and new muttations.</li>
               <li>The 100th Games is the Fourth Quarter Quell, with a twist drawn at random.</li>
+              <li>The rebellion after the 75th failed: District 13 falls and is reaped from the 76th Games on.</li>
               <li>Presidents do not live forever.</li>
               <li>In some timelines, and only some, a victor becomes the Mockingjay.</li>
             </ul>

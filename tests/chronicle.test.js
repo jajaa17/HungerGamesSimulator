@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const store = {};
 globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
-const { newChronicle, skipYear, LAST_YEAR } = await import('../src/engine/chronicle.js');
+const { newChronicle, skipYear, LAST_YEAR, yearSettings } = await import('../src/engine/chronicle.js');
 
 test('a chronicle that starts at the 50th runs through the canon years into the 76th', () => {
   let c = newChronicle(50);
@@ -48,4 +48,18 @@ test('the player can name the Mockingjay, or leave it to fate', () => {
     assert.ok(f.mockingjays.length >= 1 && f.mockingjays.length <= 2);
     assert.ok(f.mockingjays.every(m => f.history.some(h => h.victors.some(v => v.name === m.name))));
   }
+});
+
+test('after the failed rebellion of the 75th, District 13 falls and joins the Games', () => {
+  const c = newChronicle(76);
+  const s = yearSettings(c);
+  assert.equal(s.roster.length, 26);
+  assert.ok(s.roster.some(t => t.district === 13));
+  assert.ok(c.events.some(e => e.kind === 'd13' && e.year === 75));
+
+  let d = newChronicle(50); d.rebellionFrom = null;
+  while (d.year < 76) d = skipYear(d);
+  assert.ok(d.events.some(e => e.kind === 'd13'));
+  assert.equal(yearSettings(d).roster.filter(t => t.district === 13).length, 2);
+  assert.ok(d.history.find(h => h.year === 74));
 });

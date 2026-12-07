@@ -94,7 +94,7 @@ export default function ControlRoom({ game, view, onClose, onChange }) {
           <div className="col-md-4">
             <label className="form-label tiny text-muted-capitol mb-1">District</label>
             <select className="form-select form-select-sm" value={district} onChange={e => setDistrict(e.target.value)}>
-              {Array.from({ length: 12 }, (_, i) => i + 1).map(d => <option key={d} value={d}>District {d}</option>)}
+              {[...new Set(game.tributes.map(t => t.district))].sort((a, b) => a - b).map(d => <option key={d} value={d}>District {d}</option>)}
             </select>
           </div>
         )}

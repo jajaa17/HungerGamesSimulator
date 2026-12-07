@@ -145,3 +145,21 @@ test('random two-victor pairs make sense: district partners or allies, crowned t
   }
   assert.ok(same >= 8);
 });
+
+test('a parade chariot accident sends a body double into the Games (always Louella in the 50th)', () => {
+  const p50 = PRESETS['50th'];
+  const g = createGame(p50.tributes, { arena: p50.arena, gameNumber: 50 }, 3);
+  const stages = runPrequel(g, p50);
+  const lou = g.tributes.find(t => t.name === 'Louella McCoy');
+  assert.ok(lou.bodyDouble);
+  assert.ok(stages.find(s => s.key === 'parade').events.some(e => /chariot/.test(e.text) && e.ids.includes(lou.id)));
+  while (!g.finished) runNextPhase(g);
+  const m = buildMemoir(g).join(' ');
+  if (!g.victors.includes(lou.id)) assert.match(m, /Louella McCoy never even reached the arena|The one we called Louella McCoy/);
+
+  const p = PRESETS['74th'];
+  const h = createGame(p.tributes, { arena: p.arena, mainCharacters: [0] }, 4);
+  runPrequel(h, p, { accident: true });
+  const d = h.tributes.find(t => t.bodyDouble);
+  assert.ok(d && !d.career && d.id !== 0);
+});

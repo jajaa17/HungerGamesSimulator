@@ -36,6 +36,7 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
       else if (t.name === 'Mags' && meta.victorsReaped) line = 'Annie Cresta\'s name was called. She started to scream, and old {A} quietly stepped forward to take her place.';
       else if (meta.quell?.flavor === 'legacy') line = r.pick(['{A}, whose family had once produced a victor, heard {A.his} name read and understood: the Capitol had come to collect.', '{A} had grown up in the Victors\' Village. That was why {A.he} was standing on the stage now.']);
       else if (meta.quell?.flavor === 'vote') line = r.pick(['District {d} voted. {A}\'s name came back from the ballot box, and {A.his} neighbours could not meet {A.his} eyes.', 'The vote in District {d} was not close. {A} walked to the stage past the people who had chosen {A.him}.']);
+      else if (d === 13) line = r.pick(['District 13 had not held a reaping in seventy-five years. When {esc} read out {A}, the square stayed silent. Nobody there had ever learned how to cry for a tribute.', '{A} was reaped in a square still scarred by Capitol bombs. Peacekeepers lined every bunker door.', 'The Capitol filmed District 13\'s reaping from every angle, as a lesson. {A} walked to the stage like a soldier.']);
       else if (meta.victorsReaped) line = r.pick(['{A} heard {A.his} name read for a second time in {A.his} life and simply walked to the stage.', '{A}, a victor who thought {A.he} was safe forever, was reaped again. {A.He} stared at the cameras, stone-faced.', 'The crowd in District {d} wept openly when {A}\'s name was read. They had believed their victor safe.']);
       else if (t.career && r.chance(0.8)) line = r.pick(['Before {esc} could finish reading the name, {A} shoved forward: "I volunteer!" District {d} roared. Volunteering is an honour here.', '{A} had trained since childhood for this moment. {A.He} volunteered with a grin.', 'Two hands shot up when the name was read. {A} got to the stage first.']);
       else if (r.chance(0.06)) line = 'The name read was {A.his} younger sibling\'s. {A} volunteered in a voice that barely carried.';
@@ -60,6 +61,29 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
     else reaction = r.pick(['The cameras barely lingered.', 'Somebody in the crowd laughed.', 'The applause died before they passed the halfway point.']);
     ev(parade, `District ${d}: ${names} rolled past ${costume}. ${reaction}`, list.map(t => t.id), { district: d, costume, fire });
   });
+  // A chariot accident, like Louella McCoy's in the 50th: the tribute dies before the Games,
+  // the broadcast cuts away, and the Capitol quietly sends a body double out under the same name.
+  const protectedIds = new Set([...(g.settings.fatedVictors || []), ...(g.destined || []), ...(g.settings.mainCharacters || [])]);
+  const louella = g.settings.gameNumber === 50 ? find('Louella McCoy') : null;
+  const pool = T.filter(t => !t.career && !protectedIds.has(t.id) && t.name !== 'Katniss Everdeen' && t.name !== 'Haymitch Abernathy');
+  const victim = louella && !protectedIds.has(louella.id) ? louella : (opts.accident ?? r.chance(0.1)) && pool.length ? r.pick(pool) : null;
+  if (victim) {
+    const others = districts.filter(x => x !== victim.district);
+    const ctx = { A: victim, d: victim.district, o: others.length ? r.pick(others) : victim.district };
+    ev(parade, fill(r.pick([
+      'A firework burst too close to the District {d} chariot. The horses bolted, the chariot slammed into District {o}\'s, and {A} was thrown onto the stones of the City Circle. The broadcast cut to the anthem before anyone saw {A.him} land.',
+      'Halfway around the City Circle the District {d} horses reared at a burst of fireworks. The chariot tipped. {A} hit the pavement and did not get up. The cameras were already pointing somewhere else.',
+    ]), ctx, r), [victim.id], { tag: 'fatal', district: victim.district });
+    ev(parade, fill(r.pick([
+      'Three days later, someone stood in {A}\'s place in the Training Center: the same braids, the same scar, the same district token. The Capitol called {A.him} {A}. {A.He} did not seem to remember anything else, and now and then {A.he} tilted {A.his} head as if a voice was speaking in {A.his} ear.',
+      'No announcement was ever made. When the tributes lined up again, {A} was among them, or someone who wore {A.his} face and answered to {A.his} name. The District {d} mentor took one look and went very pale.',
+    ]), ctx, r), [victim.id], { tag: 'defiance', district: victim.district });
+    victim.bodyDouble = { original: victim.name };
+    victim.sanity = 55;
+    victim.stats.intellect = clamp(victim.stats.intellect - 2, 1, 10);
+    victim.stats.charisma = clamp(victim.stats.charisma - 2, 1, 10);
+    g.timeline.push({ day: 0, text: `${victim.name} died in a chariot accident during the parade; the Capitol sent a body double in ${victim.name}'s place` });
+  }
   ev(parade, 'President Snow rose from the balcony of the City Circle and welcomed the tributes. "Happy Hunger Games." His eyes lingered on a few of them a moment too long.', []);
   stages.push(parade);
 

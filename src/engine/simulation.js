@@ -710,6 +710,16 @@ function sponsorCheck(g, phase, t) {
 function act(g, phase, t, night, processed, quiet) {
   const r = g.rng;
   processed.add(t.id);
+  // The Capitol's body double: the Gamemakers are listening, and sometimes steering.
+  if (t.bodyDouble && r.chance(0.15)) {
+    event(g, phase, 'gamemaker', fill(r.fresh('double', [
+      '{A} stopped mid-step and tilted {A.his} head, as if a voice inside {A.his} ear had said something.',
+      '{A} walked straight toward the other tributes, exactly where the Gamemakers wanted the cameras to go.',
+      '{A} hummed a song from District {d} that the real {A} used to sing. Nobody had taught it to {A.him}.',
+      'For a moment {A}\'s chest light blinked under {A.his} jacket. Then it was gone.',
+    ]), { A: t, d: t.district }, r), { ids: [t.id] });
+    return;
+  }
   const allies = alliesOf(g, t).filter(a => !processed.has(a.id));
   const others = alive(g).filter(o => o.id !== t.id && !isAlly(o, t));
   const left = alive(g).length;
