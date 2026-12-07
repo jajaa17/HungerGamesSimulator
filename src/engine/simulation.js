@@ -10,7 +10,10 @@ import { ARCHETYPES, DISTRICTS, CAREER_DISTRICTS } from '../data/districts.js';
 import { initControl, applyOrders, presidentReview } from './control.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const INTENSITY = { off: 0, low: 0.22, standard: 0.42, brutal: 0.65 };
+const INTENSITY = { off: 0, low: 0.2, standard: 0.38, brutal: 0.62 };
+// Book accuracy: in the 74th and 75th most deaths after the bloodbath are tribute against
+// tribute (the arena takes roughly a third); the 50th arena was poison from end to end.
+const ARENA_LETHALITY = g => ({ '50th': 2.2, '75th': 1.2, '10th': 0.8 }[g.settings.arena] ?? 1);
 
 export function createGame(roster, options = {}, seed = Math.floor(Math.random() * 1e9)) {
   const rng = makeRng(seed);
@@ -596,7 +599,7 @@ function doMishap(g, phase, t, night, ctx) {
   const pool = MISHAPS.filter(m => (!m.when || m.when(t)) && (!m.night || night));
   const m = r.fresh('mishap', pool);
   const saves = m.save.reduce((n, k) => n + t.stats[k], 0) / m.save.length;
-  const deathP = fated(g, t) ? 0 : clamp(m.lethality - (saves - 5) * 0.07 - (t.health - 60) / 250, 0.04, 0.8);
+  const deathP = fated(g, t) ? 0 : clamp(m.lethality - (saves - 5) * 0.05 - (t.health - 60) / 250, 0.04, 0.8);
   const roll = r.next();
   const ev = event(g, phase, roll < deathP ? 'hazard' : 'survival', '', { ids: [t.id] });
   if (roll < deathP && alive(g).length > floorOf(g)) {
@@ -775,7 +778,7 @@ function act(g, phase, t, night, processed, quiet) {
   const ctx = { A: t, loc: loc(g), d: DISTRICTS[t.district]?.industry?.toLowerCase() };
 
   // Weights
-  const aggression = (t.career ? 3.5 : 0.6) + t.stats.combat * 0.25 + (t.sanity < 25 ? 1.5 : 0) + (left <= 4 ? 2 : 0) + (night ? -0.8 : 0) + (t.weapon ? 0.6 : -0.6) + (t.health < 40 ? -2 : 0);
+  const aggression = (t.career ? 2.9 : 0.6) + t.stats.combat * 0.25 + (t.sanity < 25 ? 1.5 : 0) + (left <= 4 ? 2 : 0) + (night ? -0.8 : 0) + (t.weapon ? 0.6 : -0.6) + (t.health < 40 ? -2 : 0);
   const options = [
     ['hunt', others.length && g.huntBudget > 0 ? Math.max(0.1, aggression) : 0],
     ['food', t.hunger > 40 ? 1 + t.hunger / 25 : 0.3],
@@ -788,8 +791,8 @@ function act(g, phase, t, night, processed, quiet) {
     ['mind', t.sanity < 45 ? 1.4 : 0.25],
     ['defy', t.defianceActs.length < 2 ? 0.06 + (t.sanity < 50 ? 0.1 : 0) + (t.mourning ? 0.9 : 0) + (left <= 3 ? 0.25 : 0) + (g.settings.arena === '50th' && left <= 3 ? 0.4 : 0) : 0],
     ['sabotage', !t.sabotaged && (t.stats.intellect >= 8 || t.defiance > 0 || t.weapon === 'wire') ? 0.1 + (left <= 6 ? 0.25 : 0) + (t.defiance > 0 ? 0.1 : 0) : 0],
-    ['mishap', left > 2 ? 1.0 + (t.health < 50 ? 0.25 : 0) + (t.hunger > 60 || t.thirst > 60 ? 0.3 : 0) : 0],
-    ['mutt', left > 2 && g.settings.intensity !== 'off' ? 0.55 : 0],
+    ['mishap', left > 2 ? ARENA_LETHALITY(g) * (0.5 + (t.career ? 0.35 : 0)) + (t.health < 50 ? 0.25 : 0) + (t.hunger > 60 || t.thirst > 60 ? 0.3 : 0) : 0],
+    ['mutt', left > 2 && g.settings.intensity !== 'off' ? ARENA_LETHALITY(g) * (0.25 + (t.career ? 0.3 : 0)) : 0],
     ['quiet', night ? 3 : 1.6],
   ];
   const choice = r.weighted(options);
