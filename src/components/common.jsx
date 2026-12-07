@@ -86,7 +86,7 @@ export function AudioControls() {
     <div className="audio-ctl d-flex align-items-center gap-2">
       <button className={`btn btn-sm ${a.enabled ? 'btn-outline-gold' : 'btn-outline-secondary'}`} onClick={() => { a.unlock(); a.setEnabled(!a.enabled); }}
         title={a.enabled ? 'Mute all sound' : 'Turn sound on'}>
-        {a.enabled ? '🔊 Sound on' : '🔇 Muted'}
+        {a.enabled ? '🔊' : '🔇'}<span className="d-none d-sm-inline">{a.enabled ? ' Sound on' : ' Muted'}</span>
       </button>
       <input type="range" className="form-range" min="0" max="1" step="0.05" value={a.volume}
         onChange={e => a.setVolume(Number(e.target.value))} aria-label="Volume" />
@@ -107,7 +107,7 @@ export function Header({ onHome, onChronicle, right }) {
         </a>
         <div className="d-flex align-items-center gap-2 flex-wrap">
           {right}
-          <button className="btn btn-sm btn-outline-gold" onClick={onChronicle}>📜 Chronicle</button>
+          <button className="btn btn-sm btn-outline-gold" onClick={onChronicle}>📜 <span className="d-none d-sm-inline">Chronicle</span></button>
           <AudioControls />
         </div>
       </div>

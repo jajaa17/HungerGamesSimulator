@@ -6,6 +6,7 @@ import { fill } from './text.js';
 import { WEAPONS, LOOT_WEAPONS, SUPPLIES } from './weapons.js';
 import { HAZARDS, ARENAS } from './hazards.js';
 import { ARCHETYPES, DISTRICTS, CAREER_DISTRICTS } from '../data/districts.js';
+import { initControl, applyOrders, presidentReview } from './control.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const INTENSITY = { off: 0, low: 0.18, standard: 0.35, brutal: 0.6 };
@@ -24,6 +25,7 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
     // Optional: up to two tributes the story bends toward. Empty = left to the odds.
     fatedVictors: (options.fatedVictors || (options.fatedVictor != null ? [options.fatedVictor] : [])).slice(0, 2),
     president: options.president || 'Coriolanus Snow',
+    headGamemaker: options.headGamemaker || '',
   };
   const tributes = roster.map((r, i) => {
     const base = ARCHETYPES[r.archetype]?.stats || ARCHETYPES.Forager.stats;
@@ -51,6 +53,7 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
     rule: { announced: false, revoked: false }, quietPhases: 0, deathOrder: 0,
     hazardLog: [],
   };
+  initControl(game, options.controlRole || 'observer', { gamemaker: settings.headGamemaker || 'the Head Gamemaker' });
   return game;
 }
 
@@ -60,7 +63,7 @@ const byId = (g, id) => g.tributes[id];
 const alliesOf = (g, t) => (t.alliance == null ? [] :
   (g.alliances.find(a => a.id === t.alliance)?.members || []).filter(id => id !== t.id).map(id => byId(g, id)).filter(x => x.alive));
 const isAlly = (a, b) => a.alliance != null && a.alliance === b.alliance;
-const fated = (g, t) => g.settings.fatedVictors.includes(t.id);
+const fated = (g, t) => g.settings.fatedVictors.includes(t.id) || !!g.control?.protectedNow?.has(t.id);
 const hasStatus = (t, s) => t.status.includes(s);
 const addStatus = (t, s) => { if (!t.status.includes(s)) t.status.push(s); };
 const dropStatus = (t, s) => { t.status = t.status.filter(x => x !== s); };
@@ -201,6 +204,7 @@ export function runNextPhase(g) {
     g.pendingFallen = [];
   }
   g.quietPhases = phase.deaths.length ? 0 : g.quietPhases + 1;
+  presidentReview(g, phase, (ph, type, text, extra) => event(g, ph, type, text, extra));
   return phase;
 }
 
@@ -261,6 +265,7 @@ export const ordinal = n => {
 // ---------- Bloodbath ----------
 function runBloodbath(g, phase) {
   const r = g.rng;
+  if (g.settings.headGamemaker) event(g, phase, 'gamemaker', `In the Gamemakers' control room, Head Gamemaker ${g.settings.headGamemaker} raised a glass to the screens.`);
   event(g, phase, 'gamemaker', r.pick([
     'The plates rose into the light. Sixty seconds. The Cornucopia gleamed at the centre, spilling weapons and packs across the grass. The gong sounded.',
     'Sixty seconds on the metal plates. Then the gong, and the Games began.',
@@ -292,7 +297,7 @@ function runBloodbath(g, phase) {
     const target = r.pick(targets);
     const ev = event(g, phase, 'bloodbath', '', { ids: [attacker.id, target.id] });
     ev.text = fill(r.fresh('bb-open', [
-      '{A} reached the horn first.', 'In the chaos around the Cornucopia, {A} spotted {B}.', '{A} snatched up a {A.w} from the pile and turned.',
+      '{A} reached the horn first.', 'In the chaos around the Cornucopia, {A} spotted {B}.', '{A} snatched up {A.aw} from the pile and turned.',
       '{B} grabbed for a pack, and {A} saw the opening.', 'Steps from the mouth of the Cornucopia, {A} and {B} collided.',
     ]), { A: attacker, B: target }, r);
     duel(g, phase, ev, attacker, target, { bloodbath: true, silentOpen: r.chance(0.5) });
@@ -318,7 +323,7 @@ function runBloodbath(g, phase) {
       '{A} grabbed {item} and disappeared into {loc}.',
       '{A} hesitated a moment too long, then scooped up {item} and ran.',
     ]);
-    if (r.chance(0.25)) { const wk = r.pick(LOOT_WEAPONS); giveWeapon(t, wk); line += ' {A.He} also came away with a {A.w}.'; }
+    if (r.chance(0.25)) { const wk = r.pick(LOOT_WEAPONS); giveWeapon(t, wk); line += ' {A.He} also came away with {A.aw}.'; }
     event(g, phase, 'bloodbath', fill(line, { A: t, item, loc: loc(g) }, r), { ids: [t.id] });
   });
   const fled = fleers.filter(t => t.alive);
@@ -388,7 +393,7 @@ function runDayNight(g, phase, night) {
     event(g, phase, 'feast', 'Trumpets. A voice from the sky: "Tomorrow at dawn there will be a feast at the Cornucopia. Each of you needs something desperately, and we plan to be generous hosts."');
     g.timeline.push({ day: g.day, text: 'The Gamemakers announced a Feast' });
   }
-  if (g.settings.ruleChange && !g.rule.announced && start.length <= Math.ceil(total / 2) && !night) {
+  if (g.settings.ruleChange && !g.rule.announced && (start.length <= Math.ceil(total / 2) || g.rule.ordered) && !night) {
     g.rule.announced = true;
     event(g, phase, 'gamemaker', 'Claudius Templesmith\'s voice: "Attention tributes. A rule change: two tributes from the same district may be declared winners, if they are the last two alive."');
     g.timeline.push({ day: g.day, text: 'Rule change: two victors from one district allowed' });
@@ -406,6 +411,16 @@ function runDayNight(g, phase, night) {
   formBonds(g, phase);
 
   const processed = new Set();
+
+  // 2b. Orders from the Control Room (player as Gamemaker or President)
+  applyOrders(g, phase, {
+    processed, isAlly,
+    event: (ph, type, text, extra) => event(g, ph, type, text, extra),
+    kill: (ph, ev, t, o) => kill(g, ph, ev, t, o),
+    hurt, alive: () => alive(g), byId: id => byId(g, id),
+    duel: (ph, ev, a, b) => duel(g, ph, ev, a, b, { silentOpen: false }),
+    runHazardById: (h, target) => runHazard(g, phase, night, processed, h, target),
+  });
 
   // 3. Feast
   if (g.feast.announced && !g.feast.done && g.day >= g.feast.day && !night) {
@@ -504,17 +519,24 @@ function runFeast(g, phase, processed) {
   });
 }
 
-function runHazard(g, phase, night, processed) {
+function runHazard(g, phase, night, processed, forced = null, target = null) {
   const r = g.rng;
+  if (forced) return resolveHazard(g, phase, processed, forced, target, true);
   const pool = HAZARDS.filter(h => g.settings.hazardSets.includes(h.games) && (!h.time || h.time === (night ? 'night' : 'day') || h.time === 'any'))
     .filter(h => !g.hazardLog.slice(-2).includes(h.id));
   if (!pool.length) return;
   const h = r.pick(pool);
+  return resolveHazard(g, phase, processed, h, null, false);
+}
+
+function resolveHazard(g, phase, processed, h, target, ordered) {
+  const r = g.rng;
   g.hazardLog.push(h.id);
   const ev = event(g, phase, 'hazard', r.pick(h.intro), { hazard: h.name });
-  g.timeline.push({ day: g.day, text: `${phase.label}: ${h.name}` });
+  if (!ordered) g.timeline.push({ day: g.day, text: `${phase.label}: ${h.name}` });
   if (h.special === 'scramble') { runScramble(g, phase, processed); return; }
-  const victims = alive(g).filter(t => !processed.has(t.id) && r.chance(h.reach));
+  const victims = target ? [target, ...alive(g).filter(t => t.id !== target.id && !processed.has(t.id) && r.chance(h.reach / 3))]
+    : alive(g).filter(t => !processed.has(t.id) && r.chance(h.reach));
   if (h.effect) alive(g).forEach(t => {
     if (h.reach < 1 && !victims.includes(t)) return;
     if (h.effect.hunger) t.hunger = clamp(t.hunger + h.effect.hunger, 0, 100);
@@ -598,6 +620,7 @@ function checkBetrayals(g, phase, processed) {
 
 function sponsorCheck(g, phase, t) {
   const r = g.rng;
+  if (g.control?.blocked?.has(t.id)) return;
   const need = t.health < 45 ? 'medicine' : t.thirst > 60 ? 'water' : t.hunger > 60 ? 'food' : (!t.weapon || (t.signature && t.weapon !== t.signature)) ? 'weapon' : 'food';
   let p = 0.015 + t.sponsorPoints * 0.012 + t.stats.charisma * 0.006 + (t.health < 45 ? 0.05 : 0) + t.kills.length * 0.02;
   if (g.day <= 1) p *= 0.4; // gifts get expensive as the Games go on, but no one pays on day one
@@ -608,7 +631,7 @@ function sponsorCheck(g, phase, t) {
   if (need === 'medicine') { t.health = clamp(t.health + 40, 0, 100); dropStatus(t, 'infected'); dropStatus(t, 'wounded'); gift = r.pick(['a tiny pot of medicine that numbed the pain instantly', 'burn ointment that worked like magic', 'a syringe of Capitol antibiotics']); }
   else if (need === 'water') { t.water += 2; t.thirst = 0; gift = t.district === 4 || g.settings.arena === '75th' ? 'a metal spile for tapping trees' : 'a bottle of clean water'; }
   else if (need === 'food') { t.food += 3; t.hunger = clamp(t.hunger - 40, 0, 100); gift = t.district === 12 || g.settings.arena === '75th' ? `a loaf of District ${r.pick([4, 11, 12])} bread, still warm` : r.pick(['a pot of hot lamb stew', 'crackers and goat cheese', 'a bag of dried fruit']); }
-  else { const key = t.signature || r.pick(['knives', 'spear', 'sickle']); giveWeapon(t, key); gift = `a ${WEAPONS[key].name}${key === 'trident' ? ', the most expensive gift in the history of the Games' : ''}`; }
+  else { const key = t.signature || r.pick(['knives', 'spear', 'sickle']); giveWeapon(t, key); gift = `${/knives$/.test(WEAPONS[key].name) ? 'a set of ' : /^[aeiou]/.test(WEAPONS[key].name) ? 'an ' : 'a '}${WEAPONS[key].name}${key === 'trident' ? ', the most expensive gift in the history of the Games' : ''}`; }
   event(g, phase, 'sponsor', fill(r.fresh('sponsor', [
     'A silver parachute drifted down to {A}. Inside: {gift}.',
     'A soft chime, and a parachute landed at {A}\'s feet. {gift}. Someone in the Capitol was watching.',

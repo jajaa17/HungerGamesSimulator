@@ -220,3 +220,55 @@ body {
 .cursor-pointer { cursor: pointer; }
 .scroll-thin::-webkit-scrollbar { width: 6px; } .scroll-thin::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
 ::selection { background: rgba(212,175,55,0.35); }
+
+/* ===== Responsive: phones (Galaxy A25, iPhone X and later), tablets, iPads ===== */
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: hidden; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom); }
+.capitol-header { padding-top: env(safe-area-inset-top); }
+.ceremony { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.ceremony .skip { top: calc(16px + env(safe-area-inset-top)); }
+.min-w-0 { min-width: 0; }
+.btn, .form-control, .form-select { touch-action: manipulation; }
+img { max-width: 100%; }
+
+@media (pointer: coarse) {
+  .btn-sm { min-height: 38px; }
+  .form-check-input { width: 1.3em; height: 1.3em; }
+  .form-switch .form-check-input { width: 2.4em; }
+}
+
+@media (max-width: 991.98px) {
+  .tracker { position: static; max-height: none; }
+  .hero { padding: 2rem 0.5rem 1.4rem; }
+}
+
+@media (max-width: 575.98px) {
+  .capitol-brand { font-size: 0.85rem; letter-spacing: 0.12em; }
+  .capitol-brand small { font-size: 0.5rem; letter-spacing: 0.3em; }
+  .capitol-brand svg { width: 30px; height: 30px; }
+  .audio-ctl .form-range { width: 64px; }
+  .ticker { font-size: 0.62rem; }
+  .hero h1 { letter-spacing: 0.08em; }
+  .hero p { font-size: 1.05rem; }
+  .preset-card .roman { font-size: 1.6rem; }
+  .story-line { font-size: 1.05rem; line-height: 1.5; }
+  .event-card { padding: 10px; gap: 8px; }
+  .event-card .portrait { width: 36px !important; height: 36px !important; }
+  .phase-head { font-size: 0.9rem; }
+  .status-bar { gap: 8px; }
+  .status-pill { font-size: 0.68rem; padding: 5px 10px; }
+  .status-bar .btn { flex: 1 1 auto; }
+  .status-bar .form-range { width: 80px !important; }
+  .parade-stage { height: 130px; }
+  .chariot .car { width: 52px; height: 28px; }
+  .chariot .horse { width: 22px; height: 20px; }
+  .score-badge { width: 42px; height: 42px; font-size: 1.1rem; }
+  .memoir { font-size: 1.08rem; }
+  .victor-portrait { width: 150px !important; height: 150px !important; }
+  .tribute-edit .portrait { width: 60px !important; height: 60px !important; }
+  .capitol-panel { border-radius: 12px; }
+  .searchlight { width: 100px; }
+  .stepper .step { flex: 1 1 30%; font-size: 0.62rem; padding: 6px; }
+  .nav-pills .btn { font-size: 0.8rem; padding: 0.35rem 0.6rem; }
+  h1.font-display { font-size: 1.35rem; }
+}

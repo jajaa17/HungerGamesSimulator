@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { buildMemoir, buildRetribution, capitolBroadcast } from '../engine/epilogue.js';
+import { finalJudgement } from '../engine/control.js';
 import { ordinal, presidentize } from '../engine/simulation.js';
 import { plain } from '../engine/text.js';
 import { Portrait, Seal } from './common.jsx';
@@ -12,6 +13,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
   const memoir = useMemo(() => buildMemoir(g), [g]);
   const retribution = useMemo(() => buildRetribution(g), [g]);
   const broadcast = useMemo(() => capitolBroadcast(g), [g]);
+  const judgement = useMemo(() => { if (g.judgement === undefined) g.judgement = finalJudgement(g); return g.judgement; }, [g]);
   const [tab, setTab] = useState('memoir');
   const P = s => presidentize(g, s);
   useEffect(() => { audio.stopMusic(500); }, []);
@@ -20,7 +22,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
   const placements = [...T].sort((a, b) => (b.death ? b.death.order : 9999) - (a.death ? a.death.order : 9999));
 
   const download = () => {
-    const text = [`${g.settings.title}`, '', ...broadcast.map(P), '', 'THE VICTOR\'S ACCOUNT', '', ...memoir.map(P), '', ...retribution.flatMap(r => [r.title.toUpperCase(), ...r.lines.map(P), '']),
+    const text = [`${g.settings.title}`, '', ...broadcast.map(P), '', ...(judgement ? [judgement.title.toUpperCase(), ...judgement.lines.map(P), ''] : []), 'THE VICTOR\'S ACCOUNT', '', ...memoir.map(P), '', ...retribution.flatMap(r => [r.title.toUpperCase(), ...r.lines.map(P), '']),
       'THE FALLEN', ...placements.filter(t => t.death).map(t => `${t.death.placement}. ${t.name} (D${t.district}): ${t.death.memoir}, ${t.death.phaseLabel}`)].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([plain(text, id => T[id]?.name)], { type: 'text/plain' }));
     a.download = `${g.settings.title.replace(/\W+/g, '-')}.txt`; a.click();
@@ -62,6 +64,14 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
 
       {tab === 'after' && (
         <div className="row g-3">
+          {judgement && (
+            <div className="col-12">
+              <div className="capitol-panel retribution p-4" style={{ borderLeftColor: judgement.executed ? 'var(--crimson-bright)' : 'var(--gold)' }}>
+                <h3 className="h5 font-display text-gold mb-2">{judgement.executed ? '🍇 ' : '🎛 '}{P(judgement.title)}</h3>
+                {judgement.lines.map((l, j) => <p key={j} className="font-serif fs-5 mb-2">{P(l)}</p>)}
+              </div>
+            </div>
+          )}
           {retribution.map((r, i) => (
             <div key={i} className="col-12">
               <div className="capitol-panel retribution p-4">

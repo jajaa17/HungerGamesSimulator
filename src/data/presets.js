@@ -133,7 +133,7 @@ export const PRESETS = {
       { names: ['Katniss Everdeen', 'Peeta Mellark'], chance: 0.45, after: 3 },
     ],
     ruleChange: true,
-    escort: 'Effie Trinket',
+    escort: 'Effie Trinket', headGamemaker: 'Seneca Crane',
     mentors: { 1: ['Gloss', 'Cashmere'], 2: ['Brutus', 'Enobaria'], 3: ['Beetee', 'Wiress'], 4: ['Finnick Odair', 'Mags'], 7: ['Johanna Mason', 'Blight'], 8: ['Woof', 'Cecelia'], 11: ['Chaff', 'Seeder'], 12: ['Haymitch Abernathy'] },
   },
   '75th': {
@@ -145,7 +145,7 @@ export const PRESETS = {
       { names: ['Johanna Mason', 'Beetee', 'Wiress'], chance: 0.7 },
       { names: ['Gloss', 'Cashmere', 'Brutus', 'Enobaria'], chance: 1 },
     ],
-    escort: 'Effie Trinket',
+    escort: 'Effie Trinket', headGamemaker: 'Plutarch Heavensbee',
     mentors: { 12: ['Haymitch Abernathy'], 4: ['Annie Cresta'] },
     victorsReaped: true,
   },
