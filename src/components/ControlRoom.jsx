@@ -3,9 +3,9 @@ import { HAZARDS, ARENAS } from '../engine/hazards.js';
 import { queueOrder, ORDER_LABEL } from '../engine/control.js';
 import { Portrait } from './common.jsx';
 
-const GM_ORDERS = ['hazard', 'strike', 'mutts', 'fireballs', 'confront', 'feast', 'gift', 'spare', 'rulechange'];
-const PRES_ORDERS = ['strike', 'mutts', 'pardon', 'blockSponsors', 'punish', 'gift', 'spare', 'hazard', 'feast'];
-const NEEDS_TARGET = ['strike', 'mutts', 'fireballs', 'confront', 'gift', 'spare', 'blockSponsors', 'pardon'];
+const GM_ORDERS = ['hazard', 'strike', 'mutts', 'fireballs', 'confront', 'feast', 'gift', 'spare', 'rulechange', 'crown', 'crownDefy'];
+const PRES_ORDERS = ['crown', 'strike', 'mutts', 'pardon', 'blockSponsors', 'punish', 'gift', 'spare', 'hazard', 'feast', 'rulechange', 'confront', 'fireballs'];
+const NEEDS_TARGET = ['strike', 'mutts', 'fireballs', 'confront', 'gift', 'spare', 'blockSponsors', 'pardon', 'crown', 'crownDefy'];
 
 export default function ControlRoom({ game, view, onClose, onChange }) {
   const c = game.control;
@@ -57,7 +57,7 @@ export default function ControlRoom({ game, view, onClose, onChange }) {
         <div className="col-md-4">
           <label className="form-label tiny text-muted-capitol mb-1">Order</label>
           <select className="form-select form-select-sm" value={type} onChange={e => setType(e.target.value)}>
-            {orders.map(o => <option key={o} value={o}>{ORDER_LABEL[o]}</option>)}
+            {orders.map(o => <option key={o} value={o}>{o === 'crown' && c.role === 'gamemaker' ? 'Ask the President to rig the winner' : o === 'crown' ? 'Decide the winner' : ORDER_LABEL[o]}</option>)}
           </select>
         </div>
         {type === 'hazard' && (

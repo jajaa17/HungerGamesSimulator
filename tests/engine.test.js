@@ -163,3 +163,37 @@ test('a parade chariot accident sends a body double into the Games (always Louel
   const d = h.tributes.find(t => t.bodyDouble);
   assert.ok(d && !d.career && d.id !== 0);
 });
+
+test('plot armour keeps main characters alive until only they remain', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { g } = play('74th', seed, { mainCharacters: [5, 17], plotArmour: true });
+    assert.ok(g.finished);
+    assert.ok(g.victors.every(id => [5, 17].includes(id)));
+    const deaths = g.tributes.filter(t => !t.alive).sort((a, b) => a.death.order - b.death.order);
+    const firstMainDeath = deaths.findIndex(t => [5, 17].includes(t.id));
+    if (firstMainDeath >= 0) assert.equal(firstMainDeath, deaths.length - 1);
+  }
+});
+
+test('the President can rig the winner; a Gamemaker who rigs it anyway angers him', () => {
+  for (let seed = 1; seed <= 15; seed++) {
+    const p = PRESETS['74th'];
+    const g = createGame(p.tributes, { arena: '74th', controlRole: 'president' }, seed);
+    runPrequel(g, p);
+    runNextPhase(g); runNextPhase(g);
+    const pickT = g.tributes.find(t => t.alive && !t.career);
+    queueOrder(g, { type: 'crown', target: pickT.id });
+    while (!g.finished) runNextPhase(g);
+    assert.deepEqual(g.victors, [pickT.id]);
+  }
+  const p = PRESETS['74th'];
+  const g = createGame(p.tributes, { arena: '74th', controlRole: 'gamemaker' }, 7);
+  runPrequel(g, p);
+  runNextPhase(g);
+  const t = g.tributes.find(x => x.alive);
+  const before = g.control.displeasure;
+  queueOrder(g, { type: 'crownDefy', target: t.id });
+  runNextPhase(g);
+  assert.ok(g.control.displeasure >= before + 3);
+  assert.ok(g.settings.fatedVictors.includes(t.id));
+});

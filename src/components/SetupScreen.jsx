@@ -38,6 +38,11 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   const toggleFav = d => setSettings(s => ({ ...s, favoredDistricts: favored.includes(d) ? favored.filter(x => x !== d) : [...favored, d] }));
   const victorCount = settings.victorCount === 2 ? 2 : 1;
   const setVictorCount = n => { setSettings(s => ({ ...s, victorCount: n })); if (n === 1) setFated(f => f.slice(-1)); };
+  const setFatedAt = (slot, v) => setFated(f => {
+    const next = [...f];
+    if (v === '') next.splice(slot, slot === 0 ? 2 : 1); else next[slot] = Number(v);
+    return [...new Set(next.filter(x => x != null))].slice(0, victorCount);
+  });
   const toggleFate = i => setFated(f => {
     if (f.includes(i)) return f.filter(x => x !== i);
     const next = [...f, i].slice(-2);
@@ -173,16 +178,22 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
               <button className={`btn btn-sm ${victorCount === 2 ? 'btn-gold' : 'btn-outline-gold'}`} onClick={() => setVictorCount(2)}>👑👑 Two Victors</button>
             </div>
             <div className="tiny text-muted-capitol mb-2">{victorCount === 2 ? 'Two walk out together. Tap ✦ to choose them, or leave it to fate and the story picks a pair that makes sense: district partners, Career allies, or two who bonded in training.' : 'Classic rules: only one walks out.'}</div>
-            <label className="form-label tiny text-muted-capitol mb-1">Fated Victor(s) (optional)</label>
-            <div className="mb-1 small">
-              {fated.length ? fated.map(i => <span key={i} className="badge bg-dark border border-gold text-gold me-1">✦ {roster[i]?.name}</span>) : <span className="text-muted-capitol">Left to the odds: anyone can win.</span>}
-              {fated.length > 0 && <button className="btn btn-link btn-sm text-muted-capitol p-0 ms-1" onClick={() => setFated([])}>clear</button>}
-            </div>
-            <div className="tiny text-muted-capitol mb-2">Tap ✦ under a tribute's portrait to write the ending ({victorCount === 2 ? 'up to two' : 'one'}). The arena still tries to kill them.</div>
+            <label className="form-label tiny text-muted-capitol mb-1">Force a win (optional)</label>
+            {Array.from({ length: victorCount }, (_, slot) => (slot === 0 || fated[0] != null) && (
+              <select key={slot} className="form-select form-select-sm mb-1" value={fated[slot] ?? ''} onChange={e => setFatedAt(slot, e.target.value)} aria-label={`Forced victor ${slot + 1}`}>
+                <option value="">{slot === 0 ? 'Nobody: left to the odds' : victorCount === 2 ? 'Second victor: the story picks' : ''}</option>
+                {roster.map((t, i) => (slot === 0 || i !== fated[0]) && <option key={i} value={i}>✦ {t.name} (D{t.district})</option>)}
+              </select>
+            ))}
+            <div className="tiny text-muted-capitol mb-2">Pick who wins here, or tap ✦ under a portrait. The arena still tries to kill them; the story just makes sure they walk out.</div>
             <label className="form-label tiny text-muted-capitol mb-1 mt-1">Main characters (optional)</label>
             <div className="mb-1 small">
               {mains.length ? mains.map(i => <span key={i} className="badge bg-dark border text-info me-1" style={{ borderColor: '#9ec5ff' }}>★ {roster[i]?.name}</span>) : <span className="text-muted-capitol">None: the cameras follow everyone.</span>}
               {mains.length > 0 && <button className="btn btn-link btn-sm text-muted-capitol p-0 ms-1" onClick={() => setMains([])}>clear</button>}
+            </div>
+            <div className="form-check form-switch mb-1">
+              <input className="form-check-input" type="checkbox" id="armour" checked={!!settings.plotArmour} onChange={e => setSettings(s => ({ ...s, plotArmour: e.target.checked }))} />
+              <label className="form-check-label small" htmlFor="armour">🛡 Plot armour: main characters can't die until they're the last ones left</label>
             </div>
             <div className="tiny text-muted-capitol mb-2">Tap ★ on up to four tributes. Their one-on-one fights play as a featured scene with only the two of them on screen.</div>
             <label className="form-label tiny text-muted-capitol mb-1">Capitol favourites (optional)</label>

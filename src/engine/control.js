@@ -9,6 +9,7 @@ export const ORDER_LABEL = {
   hazard: 'Release a hazard', strike: 'Target a tribute', confront: 'Drive two tributes together', feast: 'Announce a Feast',
   gift: 'Supply drop', spare: 'Spare a tribute', rulechange: 'Announce a rule change', blockSponsors: 'Block sponsors',
   punish: 'Punish a district', pardon: 'Pardon a defiant tribute', mutts: 'Release muttations', fireballs: 'Fire on the arena',
+  crown: 'Rig the winner', crownDefy: 'Rig the winner anyway (defy the President)',
 };
 
 export function initControl(g, role, names = {}) {
@@ -120,6 +121,29 @@ export function applyOrders(g, phase, helpers) {
         event(phase, 'defiance', `Footage from District ${d} was played across the arena sky: Peacekeepers burning the district's stores. ${ts.map(x => `@{${x.id}}`).join(' and ') || 'No one from District ' + d} watched it, shaking.`, { ids: ts.map(x => x.id) });
         g.timeline.push({ day: g.day, text: `District ${d} was punished` });
         break;
+      }
+      case 'crown': case 'crownDefy': {
+        if (!t) return;
+        // A Gamemaker needs the President's blessing. The President needs nobody's.
+        if (c.role === 'gamemaker' && o.type === 'crown') {
+          const veto = t.defiance > 0 || c.directives.some(d => d.id === t.id);
+          const ok = !veto && r.chance(clamp(0.85 - c.displeasure * 0.15, 0.15, 0.9));
+          event(phase, 'gamemaker', fill(ok
+            ? `${c.gamemaker} sent a request up to the President's mansion. The answer came back on rose-scented paper: "Approved. Make it look natural." {A} would be going home.`
+            : veto ? `${c.gamemaker} asked the President to let {A} win. The answer came back within the minute: "No. That one does not leave the arena."`
+              : `${c.gamemaker} asked the President to let {A} win. The reply was a single word: "No."`, { A: t }, r), { ids: [t.id] });
+          if (!ok) { c.displeasure += 0.5; c.log.push(`Asked to rig the Games for ${t.name}, and was refused`); warn(g, phase, event); return; }
+        }
+        const max = g.settings.victorCount === 2 ? 2 : 1;
+        g.settings.fatedVictors = [...g.settings.fatedVictors.filter(id => id !== t.id && g.tributes[id].alive), t.id].slice(-max);
+        if (c.role === 'president') event(phase, 'gamemaker', fill('The President made one quiet call to the Gamemakers. However the rest of the Games played out, {A} would be the one going home.', { A: t }, r), { ids: [t.id] });
+        if (o.type === 'crownDefy') {
+          event(phase, 'defiance', fill(`Without a word to the President, ${c.gamemaker} rewrote the endgame so that {A} would walk out alive. Somewhere in the mansion, someone was already reading the logs.`, { A: t }, r), { ids: [t.id] });
+          c.displeasure += 3; c.log.push(`Rigged the Games for ${t.name} against the President's wishes`);
+        }
+        g.timeline.push({ day: g.day, text: `${roleName(c)} rigged the Games for ${t.name}` });
+        if (c.role === 'gamemaker' && o.type === 'crownDefy') warn(g, phase, event);
+        return;
       }
       default: break;
     }
