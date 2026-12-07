@@ -5,6 +5,7 @@ import { DISTRICTS } from '../data/districts.js';
 import { WEAPONS } from '../engine/weapons.js';
 import { Portrait, StoryText, BADGE_LABEL } from './common.jsx';
 import FallenCeremony from './FallenCeremony.jsx';
+import ControlRoom from './ControlRoom.jsx';
 import { audio } from '../audio/audio.js';
 
 const SPEEDS = [1600, 1000, 650, 380, 160];
@@ -18,8 +19,9 @@ export default function ArenaScreen({ game, onFinish }) {
   const [speed, setSpeed] = useState(2);
   const [ceremony, setCeremony] = useState(null);
   const [flash, setFlash] = useState(0);
-  const [showTracker, setShowTracker] = useState(true);
+  const [showTracker, setShowTracker] = useState(() => window.innerWidth >= 992);
   const [filter, setFilter] = useState('all');
+  const [showControl, setShowControl] = useState(g.control?.role !== 'observer');
   const feedEnd = useRef(null);
   const T = g.tributes;
 
@@ -101,6 +103,7 @@ export default function ArenaScreen({ game, onFinish }) {
             <input type="range" className="form-range" style={{ width: 110 }} min="0" max="4" value={speed} onChange={e => setSpeed(Number(e.target.value))} />
             <button className={`btn ${auto ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => { audio.unlock(); setAuto(a => !a); }}>{auto ? '❚❚ Pause' : '▶ Auto-play'}</button>
             <button className="btn btn-gold" onClick={() => { audio.unlock(); advance(); }}>{nextLabel}</button>
+            {g.control?.role !== 'observer' && <button className={`btn ${showControl ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => setShowControl(s => !s)}>{g.control.role === 'president' ? '🌹 Act as President' : '🎛 Act as Gamemaker'}{g.control.queue.length ? ` (${g.control.queue.length})` : ''}</button>}
             <button className="btn btn-outline-gold d-lg-none" onClick={() => setShowTracker(s => !s)}>Tributes</button>
           </div>
         </div>
@@ -108,6 +111,7 @@ export default function ArenaScreen({ game, onFinish }) {
 
       <div className="row g-3">
         <div className={showTracker ? 'col-lg-8' : 'col-12'}>
+          {showControl && g.control?.role !== 'observer' && !g.finished && <ControlRoom game={g} view={view} onClose={() => setShowControl(false)} onChange={rerender} />}
           {revealed.phase < 0 && (
             <div className="capitol-panel p-5 text-center">
               <div className="font-display text-gold fs-4 mb-2">{T.length} tributes stand on their plates.</div>

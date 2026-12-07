@@ -29,6 +29,12 @@ export function fill(template, ctx, rng) {
       case 'self': return p.self;
       case 'd': return String(tr.district);
       case 'w': return tr.weapon ? tr.weaponName : 'bare hands';
+      case 'aw': { // weapon with its article: "an axe", "a set of throwing knives"
+        const n = tr.weapon ? tr.weaponName : 'bare hands';
+        if (!tr.weapon) return n;
+        if (/knives$/.test(n)) return `a set of ${n}`;
+        return /^[aeiou]/i.test(n) ? `an ${n}` : `a ${n}`;
+      }
       default: return m;
     }
   });

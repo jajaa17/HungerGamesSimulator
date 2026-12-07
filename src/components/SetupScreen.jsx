@@ -19,7 +19,8 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   const fileRef = useRef(null);
 
   function presetSettings(p) {
-    return { title: p.title, gameNumber: p.gameNumber, arena: p.arena, hazardSets: [p.arena], intensity: 'standard', ruleChange: !!p.ruleChange, sponsors: true };
+    return { title: p.title, gameNumber: p.gameNumber, arena: p.arena, hazardSets: [p.arena], intensity: 'standard', ruleChange: !!p.ruleChange, sponsors: true,
+      headGamemaker: p.headGamemaker || '', president: 'Coriolanus Snow', controlRole: 'observer' };
   }
 
   const choosePreset = id => {
@@ -128,6 +129,27 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
             <div className="form-check form-switch mb-3">
               <input className="form-check-input" type="checkbox" id="rc" checked={settings.ruleChange} onChange={e => setSettings(s => ({ ...s, ruleChange: e.target.checked }))} />
               <label className="form-check-label small" htmlFor="rc">74th-style rule change (two from one district)</label>
+            </div>
+            <label className="form-label tiny text-muted-capitol mb-1">Your role</label>
+            <div className="btn-group w-100 mb-2" role="group">
+              {[['observer', '👁 Watch'], ['gamemaker', '🎛 Gamemaker'], ['president', '🌹 President']].map(([k, l]) => (
+                <button key={k} className={`btn btn-sm ${(settings.controlRole || 'observer') === k ? 'btn-gold' : 'btn-outline-gold'}`} onClick={() => setSettings(s => ({ ...s, controlRole: k }))}>{l}</button>
+              ))}
+            </div>
+            <div className="tiny text-muted-capitol mb-2">{{
+              observer: 'Watch the story unfold.',
+              gamemaker: 'Run the arena from the Control Room: release hazards, target tributes, call a Feast. The President is watching, and he does not forgive.',
+              president: 'You are the President. Order deaths, pardon the defiant, punish districts, block sponsors.',
+            }[settings.controlRole || 'observer']}</div>
+            <div className="row g-2 mb-3">
+              <div className="col-6">
+                <label className="form-label tiny text-muted-capitol mb-1">Head Gamemaker</label>
+                <input className="form-control form-control-sm" placeholder="e.g. Seneca Crane" value={settings.headGamemaker || ''} onChange={e => setSettings(s => ({ ...s, headGamemaker: e.target.value }))} />
+              </div>
+              <div className="col-6">
+                <label className="form-label tiny text-muted-capitol mb-1">President</label>
+                <input className="form-control form-control-sm" placeholder="Coriolanus Snow" value={settings.president || ''} disabled={!!chronicleYear} onChange={e => setSettings(s => ({ ...s, president: e.target.value }))} />
+              </div>
             </div>
             <label className="form-label tiny text-muted-capitol mb-1">Fated Victor(s) (optional)</label>
             <div className="mb-1 small">

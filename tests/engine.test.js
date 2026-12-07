@@ -4,6 +4,8 @@ import { createGame, runNextPhase } from '../src/engine/simulation.js';
 import { runPrequel } from '../src/engine/prequel.js';
 import { buildMemoir, buildRetribution, capitolBroadcast } from '../src/engine/epilogue.js';
 import { PRESETS } from '../src/data/presets.js';
+import { queueOrder, finalJudgement } from '../src/engine/control.js';
+import { HAZARDS } from '../src/engine/hazards.js';
 
 function play(presetId, seed, extra = {}) {
   const p = PRESETS[presetId];
@@ -64,4 +66,32 @@ test('a fated victor always wins', () => {
     const { g } = play('74th', seed, { fatedVictor: 21 });
     assert.ok(g.victors.includes(21), `seed ${seed}`);
   }
+});
+
+test('Control Room orders run and the AI President judges the Gamemaker', () => {
+  let executed = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const p = PRESETS['74th'];
+    const g = createGame(p.tributes, { arena: '74th', gameNumber: 74, controlRole: 'gamemaker', headGamemaker: 'Seneca Crane' }, seed);
+    runPrequel(g, p);
+    const phases = [];
+    let i = 0;
+    while (!g.finished && i++ < 200) {
+      const alive = g.tributes.filter(t => t.alive);
+      const pick = () => alive[Math.floor(Math.random() * alive.length)].id;
+      if (i === 2) queueOrder(g, { type: 'hazard', hazard: HAZARDS[i % HAZARDS.length].id, target: pick() });
+      if (i === 3) queueOrder(g, { type: 'strike', target: pick() });
+      if (i === 4) queueOrder(g, { type: 'confront', target: alive[0].id, target2: alive[alive.length - 1].id });
+      if (i === 5) { queueOrder(g, { type: 'feast' }); queueOrder(g, { type: 'rulechange' }); }
+      if (i === 6) { queueOrder(g, { type: 'spare', target: pick() }); queueOrder(g, { type: 'gift', target: pick() }); queueOrder(g, { type: 'punish', district: 12 }); queueOrder(g, { type: 'blockSponsors', target: pick() }); }
+      phases.push(runNextPhase(g));
+    }
+    assert.ok(g.finished);
+    const dead = g.tributes.filter(t => !t.alive).length;
+    assert.equal(phases.flatMap(p => p.events.flatMap(e => e.deaths)).length, dead);
+    const j = finalJudgement(g);
+    assert.ok(j && j.lines.length);
+    if (j.executed) executed++;
+  }
+  console.log('gamemakers executed', executed, 'of 40');
 });

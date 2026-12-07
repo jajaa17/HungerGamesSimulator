@@ -36,7 +36,9 @@ export default function App() {
     const g = createGame(cloneRoster(cfg.roster), {
       ...cfg.settings,
       bonds: structuredClone(cfg.presetId && cfg.preset?.bonds ? cfg.preset.bonds.filter(b => b.names.every(n => cfg.roster.some(t => t.name === n))) : []),
-      president: yearMode?.president,
+      president: yearMode?.president || cfg.settings.president || 'Coriolanus Snow',
+      headGamemaker: cfg.settings.headGamemaker || '',
+      controlRole: cfg.settings.controlRole || 'observer',
     });
     const st = runPrequel(g, meta);
     recorded.current = false;
@@ -52,7 +54,7 @@ export default function App() {
     setYearMode(s);
     setSetup({
       roster: s.roster,
-      settings: { title: s.title, gameNumber: s.gameNumber, arena: s.arena, hazardSets: s.hazardSets, intensity: 'standard', ruleChange: !!s.preset?.ruleChange, sponsors: true },
+      settings: { title: s.title, gameNumber: s.gameNumber, arena: s.arena, hazardSets: s.hazardSets, intensity: 'standard', ruleChange: !!s.preset?.ruleChange, sponsors: true, president: s.president, headGamemaker: s.preset?.headGamemaker || '', controlRole: 'observer' },
       presetId: s.presetId || 'custom', preset: s.preset || null, fated: [],
     });
     setScreen('setup-year');
