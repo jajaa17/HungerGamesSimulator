@@ -39,14 +39,30 @@ export function newChronicle(startYear = FIRST_YEAR) {
     successor: SUCCESSORS[rand(0, SUCCESSORS.length - 1)],
     // Like a multiverse: only some timelines ever get their Mockingjay.
     rebellionFrom: Math.random() < 0.35 ? rand(startYear + 2, 99) : null,
-    events: [],
+    events: startYear >= FIRST_YEAR ? [{ ...D13_EVENT }] : [],
+    district13From: startYear >= FIRST_YEAR ? FIRST_YEAR : null,
   };
 }
+
+// In this timeline the rebellion of the 75th never caught. The Capitol turned on the district
+// that was meant to be dead, and from the 76th Games on, District 13 is reaped like the rest.
+const D13_EVENT = { year: 75, kind: 'd13', text: 'The uprising that should have followed the Quarter Quell never caught fire. The Capitol turned on District 13, the district that was supposed to be dead. Its hidden bunkers were found and cracked open, and its people were marched up into the light and into Panem. From the 76th Games on, District 13 sends two tributes to the reaping like everyone else.' };
+export const districtsFor = (c, year = c.year) => (c.district13From && year >= c.district13From ? 13 : 12);
 
 export const presidentSurname = c => (c?.president || 'Coriolanus Snow').split(' ').slice(-1)[0];
 
 export function loadChronicle() {
-  try { const c = JSON.parse(localStorage.getItem(KEY)); if (c?.version === 1) return c; } catch { /* ignore */ }
+  try {
+    const c = JSON.parse(localStorage.getItem(KEY));
+    if (c?.version === 1) {
+      if (c.district13From === undefined) { // saved before District 13 existed
+        const past75 = c.history.some(h => h.year === 75) && !c.ended;
+        c.district13From = past75 ? Math.max(FIRST_YEAR, c.year) : null;
+        if (past75) c.events = [...(c.events || []), { ...D13_EVENT }];
+      }
+      return c;
+    }
+  } catch { /* ignore */ }
   return newChronicle();
 }
 export function saveChronicle(c) { localStorage.setItem(KEY, JSON.stringify(c)); }
@@ -87,14 +103,15 @@ export function yearSettings(c) {
     quell,
     mentors: mentorsFrom(c),
     president: c.president,
-    roster: randomRoster(quell?.perDistrict || 2),
+    roster: randomRoster(quell?.perDistrict || 2, districtsFor(c)),
+    districts: districtsFor(c),
     escort: 'Effie Trinket',
   };
 }
 
-export function randomRoster(perDistrict = 2) {
+export function randomRoster(perDistrict = 2, districts = 12) {
   const taken = new Set(); const pics = new Set(); const out = [];
-  for (let d = 1; d <= 12; d++) {
+  for (let d = 1; d <= districts; d++) {
     for (let i = 0; i < perDistrict; i++) {
       const gender = i % 2 === 0 ? 'Male' : 'Female';
       const name = randomName(gender, d, taken); taken.add(name);
@@ -166,6 +183,8 @@ export function recordYear(c, g, { skipped = false } = {}) {
     c.events.push({ year, kind: 'snow', text: `After the ${ordinal(year)} Games, President Coriolanus Snow ${how}. ${c.successor} was sworn in as President of Panem. The Games did not stop.` });
     c.president = c.successor;
   }
+  // The failed rebellion: District 13 falls and joins the Games (started-at-50 timelines).
+  if (year === 75 && !c.district13From) { c.events.push({ ...D13_EVENT }); c.district13From = 76; }
   if (c.year >= LAST_YEAR) c.complete = true;
   else { c.year += 1; c.quell = null; }
   saveChronicle(c);

@@ -42,7 +42,7 @@ export default function InterviewStage({ game, stage, onDone, onChange }) {
       <div className="capitol-panel p-3 mb-3">
         <div className="d-flex flex-wrap align-items-center gap-2">
           <span className="tiny text-muted-capitol me-1">Capitol favourites:</span>
-          {Array.from({ length: 12 }, (_, i) => i + 1).map(d => (
+          {[...new Set(T.map(t => t.district))].sort((a, b) => a - b).map(d => (
             <button key={d} className={`btn btn-sm ${favored.includes(d) ? 'btn-gold' : 'btn-outline-gold'}`} style={favored.includes(d) ? {} : { borderColor: DISTRICTS[d].color + '66' }} onClick={() => toggleFav(d)}>D{d}</button>
           ))}
         </div>

@@ -24,7 +24,11 @@ export const DISTRICTS = {
         costume: ['as orchard trees heavy with fruit', 'in vine-woven tunics', 'garlanded with apples'] },
   12: { name: 'District 12', industry: 'Coal Mining', color: '#e2552c', career: false,
         costume: ['in coal-miner headlamps', 'dusted in coal black', 'in black unitards with synthetic flames'] },
+  // Only in the Chronicle: after the failed rebellion of the 75th, the Capitol takes District 13 back.
+  13: { name: 'District 13', industry: 'Graphite & Nuclear', color: '#8fa0b3', career: false,
+        costume: ['in grey bunker uniforms stamped with the Capitol seal', 'in silver radiation suits, faces bare', 'in ash-grey jumpsuits, the Capitol\'s newest prize'] },
 };
+export const DISTRICT_IDS = Object.keys(DISTRICTS).map(Number);
 
 export const CAREER_DISTRICTS = [1, 2, 4];
 

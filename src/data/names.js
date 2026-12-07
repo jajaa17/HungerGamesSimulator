@@ -18,6 +18,7 @@ const LAST_BY_DISTRICT = {
   10: ['Drover', 'Herd', 'Rancher', 'Hide', 'Branding'],
   11: ['Orchard', 'Furrow', 'Reaper', 'Vinter', 'Harrow'],
   12: ['Colliery', 'Slag', 'Seam', 'Pitt', 'Cinder'],
+  13: ['Bunker', 'Graphite', 'Hollow', 'Vault', 'Ashgrove'],
 };
 
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
