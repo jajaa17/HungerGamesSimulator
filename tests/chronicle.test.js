@@ -15,7 +15,7 @@ test('a chronicle that starts at the 50th runs through the canon years into the 
 });
 
 test('a forced rebellion ends the chronicle at the chosen Games', () => {
-  let c = newChronicle(76); c.forceRebellionAt = 80;
+  let c = newChronicle(76); c.forceRebellionAt = 80; c.rebellionFrom = null;
   while (!c.ended && !c.complete) c = skipYear(c);
   assert.equal(c.ended, 'rebellion');
   assert.equal(c.history.at(-1).year, 80);
