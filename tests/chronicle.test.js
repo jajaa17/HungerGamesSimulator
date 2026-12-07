@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const store = {};
 globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
-const { newChronicle, skipYear, LAST_YEAR, yearSettings } = await import('../src/engine/chronicle.js');
+const { newChronicle, skipYear, LAST_YEAR, yearSettings, recordYear: recordYearFn } = await import('../src/engine/chronicle.js');
 
 test('a chronicle that starts at the 50th runs through the canon years into the 76th', () => {
   let c = newChronicle(50);
   c.rebellionFrom = null;
   let guard = 0;
-  while (c.year <= 76 && guard++ < 40) c = skipYear(c);
+  while (c.year <= 76 && guard++ < 40) { c = skipYear(c); c.rebellionFrom = null; c.unrest = 0; }
   const years = c.history.map(h => h.year);
   assert.deepEqual(years.slice(0, 27), Array.from({ length: 27 }, (_, i) => 50 + i));
   assert.equal(c.history[0].tributes, 48);
@@ -62,4 +62,24 @@ test('after the failed rebellion of the 75th, District 13 falls and joins the Ga
   assert.ok(d.events.some(e => e.kind === 'd13'));
   assert.equal(yearSettings(d).roster.filter(t => t.district === 13).length, 2);
   assert.ok(d.history.find(h => h.year === 74));
+});
+
+test('Haymitch\'s promise to Lenore Dove bends the timeline toward rebellion; unrest and news fill the years', () => {
+  let c = newChronicle(50); c.rebellionFrom = null;
+  const before = c.unrest;
+  // pretend Haymitch won the 50th
+  const g = { settings: { gameNumber: 50, title: 'The 50th Hunger Games' }, victors: [0], timeline: [], tributes: [
+    { name: 'Haymitch Abernathy', district: 12, gender: 'Male', portrait: '', kills: [], defiance: 1, promises: ['Maysilee Donner'] },
+    { name: 'Maysilee Donner', district: 12, gender: 'Female', kills: [], defiance: 0 },
+  ] };
+  c = recordYearFn(c, g);
+  assert.ok(c.events.some(e => e.kind === 'promise' && /Lenore Dove/.test(e.text) && /reaped again/.test(e.text)));
+  assert.ok(c.rebellionFrom >= 62 && c.rebellionFrom <= 99);
+  assert.ok(c.unrest > before);
+  assert.equal(c.promise.by, 'Haymitch Abernathy');
+  assert.ok(c.events.some(e => e.kind === 'news' && e.year === 50));
+  // A whole skipped timeline keeps unrest in range and always has news
+  let d = newChronicle(76);
+  while (!d.complete && !d.ended) { d = skipYear(d); assert.ok(d.unrest >= 0 && d.unrest <= 100); }
+  assert.ok(d.events.filter(e => e.kind === 'news').length >= 1);
 });

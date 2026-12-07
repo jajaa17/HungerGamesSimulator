@@ -9,10 +9,30 @@ const tok = t => `@{${t.id}}`;
 
 export function runPrequel(g, meta = {}, opts = { interactive: false }) {
   const r = g.rng;
-  const T = g.tributes;
-  const byDistrict = {};
+  let T = g.tributes;
+  let byDistrict = {};
   T.forEach(t => { (byDistrict[t.district] ||= []).push(t); });
-  const districts = Object.keys(byDistrict).map(Number).sort((a, b) => a - b);
+  let districts = Object.keys(byDistrict).map(Number).sort((a, b) => a - b);
+  // After a death before the Games, later stages only see the living.
+  const prune = () => {
+    T = T.filter(t => t.alive);
+    byDistrict = {};
+    T.forEach(t => { (byDistrict[t.district] ||= []).push(t); });
+    districts = Object.keys(byDistrict).map(Number).sort((a, b) => a - b);
+  };
+  // Rare deaths before the arena: a tribute who never reaches the launch room.
+  const protectedSet = new Set([...(g.settings.fatedVictors || []), ...(g.destined || []), ...(g.settings.mainCharacters || [])]);
+  const CANON = new Set(['Katniss Everdeen', 'Haymitch Abernathy', 'Peeta Mellark', 'Maysilee Donner', 'Rue']);
+  const forced = opts.preDeath; // tests and the sandbox can ask for one: 'parade' | 'training' | 'illness'
+  const preRoll = forced ? null : r.next();
+  const preKind = forced || (preRoll < 0.03 ? 'parade' : preRoll < 0.06 ? 'training' : preRoll < 0.08 ? 'illness' : null);
+  const prePool = () => T.filter(t => t.alive && !protectedSet.has(t.id) && !CANON.has(t.name) && !t.bodyDouble);
+  const diesBeforeGames = (t, label, cause, memoir) => {
+    t.alive = false; t.health = 0;
+    t.death = { day: 0, phase: 'pre', phaseLabel: label, killer: null, cause, memoir, order: ++g.deathOrder, placement: g.tributes.filter(x => x.alive).length + 1 };
+    g.timeline.push({ day: 0, text: `${t.name} died before the Games: ${cause}` });
+    g.preArenaDeaths = [...(g.preArenaDeaths || []), t.id];
+  };
   const find = name => T.find(t => t.name === name);
   const escort = meta.escort || r.pick(['the district escort', 'a Capitol escort in a towering wig']);
   g.rivals = g.rivals || [];
@@ -86,8 +106,19 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
     victim.stats.charisma = clamp(victim.stats.charisma - 2, 1, 10);
     g.timeline.push({ day: 0, text: `${victim.name} died in a chariot accident during the parade; the Capitol sent a body double in ${victim.name}'s place` });
   }
+  if (preKind === 'parade' && prePool().length) {
+    const t = r.pick(prePool());
+    const ctx = { A: t, d: t.district };
+    ev(parade, fill(r.pick([
+      'The District {d} chariot took the last turn of the City Circle too fast. A wheel came off, the chariot rolled, and {A} was caught beneath it. This time there was no body double. District {d} would send one tribute into the arena.',
+      'Something spooked the District {d} horses: a firework, a thrown bouquet, no one agreed afterwards. {A} was dragged behind the chariot for half the length of the Avenue. The cameras cut away too late.',
+      'The costume team had wired {A}\'s headdress with real fireworks for effect. One of them misfired. The Capitol\'s commentators called it "a tragic artistic choice" and moved on to District {d}\'s horses.',
+    ]), ctx, r), [t.id], { tag: 'fatal', district: t.district, preDeath: true });
+    diesBeforeGames(t, 'Tribute Parade', 'killed in a chariot accident at the Tribute Parade', 'died in the chariot parade');
+  }
   ev(parade, 'President Snow rose from the balcony of the City Circle and welcomed the tributes. "Happy Hunger Games." His eyes lingered on a few of them a moment too long.', []);
   stages.push(parade);
+  prune();
 
   // ---------------- The Training Center ----------------
   const training = { key: 'training', title: 'The Training Center', subtitle: 'Three days of training, mentors and quiet alliances.', events: [] };
@@ -162,6 +193,25 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
     const pair = r.shuffle(T).slice(0, 2);
     ev(training, fill('{A} and {B}, old victors, traded stories about their own Games. The Capitol\'s cameras weren\'t in the room; for once they spoke freely about the President.', { A: pair[0], B: pair[1] }, r), pair.map(t => t.id));
     pair.forEach(t => { t.defiance += 0; t.sanity = clamp(t.sanity + 10, 0, 100); });
+  }
+  if ((preKind === 'training' || preKind === 'illness') && prePool().length) {
+    const t = r.pick(prePool());
+    const bully = preKind === 'training' ? r.pick(T.filter(x => x.alive && x.career && x.id !== t.id)) || null : null;
+    const ctx = { A: t, B: bully || t, d: t.district };
+    const text = preKind === 'training' && bully
+      ? r.pick([
+        'A sparring match at the hand-to-hand station went on too long. {B} didn\'t let go when the trainer shouted. By the time the Peacekeepers pulled {B.him} off, {A} wasn\'t breathing. The Gamemakers ruled it "a training accident" and gave {B} no punishment at all.',
+        'Someone loosened the climbing net. {A} fell twenty feet onto the training floor in front of everyone. {B} was seen near the ropes that morning, and nobody ever proved a thing.',
+      ])
+      : r.pick([
+        'The fever started on the train. The Capitol doctors could have cured it in an hour, but nobody sent for them in time. {A} died in the Training Center the night before the private sessions.',
+        '{A} found something at the plants station and tasted it to prove a point. It was nightlock. The trainer had warned {A.him} twice.',
+        '{A} hadn\'t eaten properly in years. The rich Capitol food was too much, too fast. {A.His} heart gave out in the Tribute Centre, three days before the Games.',
+      ]);
+    ev(training, fill(text, ctx, r), bully ? [t.id, bully.id] : [t.id], { tag: 'fatal', preDeath: true });
+    diesBeforeGames(t, 'Training Center', bully ? `died in the Training Center after a "sparring accident" with ${bully.name}` : 'died in the Training Center before the Games', bully ? `killed in training by ${bully.name}` : 'died before the Games');
+    if (bully) { g.rivals.push([bully.id, t.id]); bully.sponsorPoints = Math.max(0, bully.sponsorPoints - 1); }
+    prune();
   }
   stages.push(training);
 

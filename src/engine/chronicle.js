@@ -42,6 +42,8 @@ export function newChronicle(startYear = FIRST_YEAR) {
     rebellionFrom: Math.random() < 0.35 ? rand(startYear + 2, 99) : null,
     events: startYear >= FIRST_YEAR ? [{ ...D13_EVENT }] : [],
     district13From: startYear >= FIRST_YEAR ? FIRST_YEAR : null,
+    // How close the districts are to rising, 0 to 100. Crushed after the failed 75th; quieter in the 50s.
+    unrest: startYear >= FIRST_YEAR ? 30 : 18,
   };
 }
 
@@ -61,6 +63,7 @@ export function loadChronicle() {
         c.district13From = past75 ? Math.max(FIRST_YEAR, c.year) : null;
         if (past75) c.events = [...(c.events || []), { ...D13_EVENT }];
       }
+      if (c.unrest === undefined) c.unrest = 25;
       return c;
     }
   } catch { /* ignore */ }
@@ -168,10 +171,12 @@ export function recordYear(c, g, { skipped = false } = {}) {
     note: `${killer.name} led with ${killer.kills.length} kills. ${g.timeline.find(e => /Feast/.test(e.text)) ? 'A Feast was held. ' : ''}${vs.some(v => v.defiance > 0) ? 'The victor defied the Capitol, and paid for it.' : ''}`.trim(),
   });
   const year = g.settings.gameNumber;
+  storyBeats(c, g, vs, year);
   // The rebellion: in a few timelines, a victor who defied the Capitol becomes the Mockingjay.
-  const sparks = vs.some(v => v.defiance > 0) || vs.length > 1;
+  // A broken promise or a Panem at boiling point can light it too.
+  const sparks = vs.some(v => v.defiance > 0) || vs.length > 1 || vs.some(v => v.promises?.length) || (c.unrest ?? 0) >= 85;
   const forced = c.forceRebellionAt != null && year >= c.forceRebellionAt;
-  if (forced || (c.rebellionFrom && year >= c.rebellionFrom && sparks)) {
+  if (forced || (c.rebellionFrom && year >= c.rebellionFrom && sparks) || ((c.unrest ?? 0) >= 100 && sparks)) {
     c.ended = 'rebellion';
     c.mockingjays = pickMockingjays(c, vs);
     c.events.push({ year, kind: 'rebellion', text: `${c.mockingjays.map(v => v.name).join(' and ')} became the Mockingjay. The districts rose, and this time they won.` });
@@ -187,9 +192,78 @@ export function recordYear(c, g, { skipped = false } = {}) {
   // The failed rebellion: District 13 falls and joins the Games (started-at-50 timelines).
   if (year === 75 && !c.district13From) { c.events.push({ ...D13_EVENT }); c.district13From = 76; }
   if (c.year >= LAST_YEAR) c.complete = true;
-  else { c.year += 1; c.quell = null; }
+  else { c.year += 1; c.quell = null; news(c, g, vs, year); }
   saveChronicle(c);
   return c;
+}
+
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+const clampU = v => Math.max(0, Math.min(100, Math.round(v)));
+const ROMAN = n => ordinal(n);
+
+// What this year's Games did to Panem: promises, defiance, two victors, and how the districts feel.
+function storyBeats(c, g, vs, year) {
+  let d = Math.random() * 6 - 3; // the slow drift of a hungry country
+  const tl = g.timeline.map(e => e.text).join('\n');
+  const add = (kind, text) => c.events.push({ year, kind, text });
+  vs.forEach(v => {
+    if (v.defiance > 0) d += 8;
+    // Haymitch's promise to Lenore Dove, or any victor who swore something to a dying ally.
+    if (v.name === 'Haymitch Abernathy') {
+      add('promise', `Haymitch came home to District 12 and to Lenore Dove. He made her a promise: no child of Panem would ever be reaped again. ${v.promises?.length ? `He had already made one promise in the arena, to ${v.promises[0]}. ` : ''}President Snow heard about it, as he heard about everything. In this timeline Haymitch does not stop at drinking. He starts counting allies.`);
+      d += 18;
+      c.promise = { by: v.name, year, to: 'Lenore Dove Baird' };
+      // A promise like that bends the whole timeline toward rebellion.
+      c.rebellionFrom = Math.min(c.rebellionFrom ?? 99, Math.min(99, year + 12 + Math.floor(Math.random() * 19)));
+    } else if (v.promises?.length) {
+      add('promise', `${v.name} kept the promise made to ${v.promises.join(' and ')} in the arena. On the Victory Tour, in District ${g.tributes.find(t => t.name === v.promises[0])?.district ?? v.district}, ${v.name} looked into the cameras and swore that no one else would be reaped from there. Nobody in the Capitol laughed.`);
+      d += 7;
+      if (!c.promise) c.promise = { by: v.name, year, to: v.promises[0] };
+      if (c.rebellionFrom == null && Math.random() < 0.45) c.rebellionFrom = Math.min(99, year + 3 + Math.floor(Math.random() * 10));
+    }
+  });
+  if (/forced the Gamemakers to crown two victors|Nightlock gambit/.test(tl)) { d += 10; add('unrest', `Two tributes refused to kill each other and the Capitol blinked. Mockingjay pins started appearing in the markets of ${pickOne(['District 8', 'District 11', 'District 3', 'District 7'])}.`); }
+  else if (vs.length > 1) d += 4;
+  if (vs.every(v => v.career)) d -= 4; // a Career win is the Capitol's favourite story
+  if (vs.some(v => v.district === 13)) { d += 6; add('unrest', `A victor from District 13. The Capitol had meant the district to be a lesson; instead its people had a hero.`); }
+  const saves = (tl.match(/ saved /g) || []).length;
+  if (saves) d += Math.min(4, saves * 2);
+  if ((g.preArenaDeaths || []).length) d += 2;
+  if (c.president !== 'Coriolanus Snow') d += 1; // nobody fears the new president quite as much
+  const before = c.unrest ?? 25;
+  c.unrest = clampU(before + d);
+  if (before < 70 && c.unrest >= 70) add('unrest', `Panem is close to the edge. Whippings in the squares, curfews, Peacekeepers doubled in ${pickOne(['District 11', 'District 8', 'District 12', 'District 4'])}. ${pickOne(['Somebody painted a mockingjay on the Justice Building.', 'Three fingers, raised in silence, during the anthem.'])}`);
+  // A country at boiling point finds its own date for the uprising.
+  if (c.unrest >= 75 && c.rebellionFrom == null && Math.random() < 0.3) c.rebellionFrom = Math.min(99, year + 1 + Math.floor(Math.random() * 4));
+}
+
+// Between the Games: the Victory Tour, victors' fates, Gamemakers and the districts.
+function news(c, g, vs, year) {
+  const u = c.unrest ?? 25;
+  const v = vs[0];
+  const past = c.history.flatMap(h => h.victors.map(x => ({ ...x, year: h.year }))).filter(x => x.year < year);
+  const items = [];
+  items.push(u >= 60
+    ? `The ${ROMAN(year)} Victory Tour. In District ${pickOne([3, 7, 8, 11].filter(x => x !== v.district))} the crowd stayed silent for ${v.name}. Then an old man whistled four notes, and the Peacekeepers dragged him onto the stage.`
+    : pickOne([`${v.name}'s Victory Tour went exactly to the Capitol's script: speeches, banquets, a smile in every district that had lost a child to ${vs.length > 1 ? 'them' : v.name.split(' ')[0]}.`,
+      `On the ${ROMAN(year)} Victory Tour, ${v.name} read the cards the Capitol wrote. The families of the dead tributes stood on a platform to the side and did not clap.`]));
+  if (past.length && Math.random() < 0.6) {
+    const o = pickOne(past);
+    items.push(pickOne([
+      `${o.name}, victor of the ${ROMAN(o.year)} Games, stopped appearing in the Capitol. The official story was illness. District ${o.district} knows better.`,
+      `${o.name} (${o.year}) was seen at every Capitol party this year. ${u >= 50 ? 'Some say the victors are carrying messages between districts.' : 'The Capitol calls it gratitude. The victors call it something else.'}`,
+      `${o.name} came back to mentor District ${o.district} again. Another year of buying coffins for children.`,
+      `The morphling finally took ${o.name}, victor of the ${ROMAN(o.year)}. District ${o.district} buried their victor next to the tributes they couldn't save.`,
+    ]));
+  }
+  if (Math.random() < 0.35) items.push(`${pickOne(['A new Head Gamemaker', year >= 74 ? 'Seneca Crane\'s old deputy' : 'A Gamemaker who had worked under the old regime', 'A young Gamemaker from a famous Capitol family'])} was appointed for the ${ROMAN(year + 1)} Games${u >= 60 ? ', with orders to keep the districts afraid' : ', promising an arena "nobody will ever forget"'}.`);
+  if (u >= 45 && Math.random() < 0.6) items.push(pickOne([
+    `A strike in District ${pickOne([6, 8, 9, 10])} was put down in a day. ${Math.round(u / 5)} workers were hanged in the square.`,
+    `Fences around District 12 are electrified now. All day, every day.`,
+    `The Capitol raised the tesserae ration in the districts that stayed quiet. The others got more Peacekeepers.`,
+  ]));
+  else if (u < 30 && Math.random() < 0.5) items.push(pickOne(['The Capitol celebrated a record year for betting on the Games.', 'A quiet year. In the districts, people kept their heads down and their children close.']));
+  items.slice(0, 2).forEach(text => c.events.push({ year, kind: 'news', text }));
 }
 
 // Skip a year: random cast, simulated instantly.

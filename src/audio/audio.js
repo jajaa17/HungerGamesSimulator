@@ -29,6 +29,7 @@ class AudioManager {
       const a = new Audio(src); a.muted = true; a.preload = 'auto';
       a.play().then(() => { a.pause(); a.currentTime = 0; }).catch(() => {});
     });
+    this.ctx();
     for (let i = 0; i < 4; i++) { const a = new Audio(TRACKS.cannon); a.preload = 'auto'; this.cannonPool.push(a); }
     this.emit();
   }
@@ -51,6 +52,53 @@ class AudioManager {
     if (!a) { a = new Audio(TRACKS.cannon); this.cannonPool.push(a); }
     a.currentTime = 0; a.volume = Math.min(1, this.volume * 1.1);
     a.play().catch(() => {});
+  }
+
+  // Synthesised sounds (no file needed): the launch countdown ticks and the gong.
+  ctx() {
+    if (!this.ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; this.ac = new AC(); }
+    if (this.ac.state === 'suspended') this.ac.resume().catch(() => {});
+    return this.ac;
+  }
+  tick(final = false) {
+    if (!this.enabled || !this.unlocked) return;
+    const ac = this.ctx(); if (!ac) return;
+    const t = ac.currentTime;
+    const o = ac.createOscillator(); const gn = ac.createGain();
+    o.type = 'square'; o.frequency.value = final ? 880 : 1320;
+    gn.gain.setValueAtTime(0.0001, t);
+    gn.gain.exponentialRampToValueAtTime(this.volume * (final ? 0.22 : 0.08), t + 0.005);
+    gn.gain.exponentialRampToValueAtTime(0.0001, t + (final ? 0.18 : 0.05));
+    o.connect(gn).connect(ac.destination); o.start(t); o.stop(t + 0.25);
+  }
+  // A big bronze gong: a low strike, inharmonic partials that shimmer and decay slowly.
+  gong() {
+    if (!this.enabled || !this.unlocked) return;
+    const ac = this.ctx(); if (!ac) return;
+    const t = ac.currentTime;
+    const master = ac.createGain(); master.gain.value = Math.min(1, this.volume * 1.2);
+    const comp = ac.createDynamicsCompressor(); master.connect(comp).connect(ac.destination);
+    const base = 82;
+    [[1, 0.55, 7], [1.48, 0.35, 6], [2.03, 0.3, 5], [2.74, 0.22, 4.2], [3.31, 0.16, 3.5], [4.17, 0.1, 2.6], [5.43, 0.07, 2], [6.8, 0.05, 1.5]].forEach(([ratio, amp, dur], i) => {
+      const o = ac.createOscillator(); const gn = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(base * ratio * 1.012, t);
+      o.frequency.exponentialRampToValueAtTime(base * ratio, t + 0.6); // the pitch settles after the strike
+      const lfo = ac.createOscillator(); const lg = ac.createGain(); // shimmer
+      lfo.frequency.value = 3 + i * 0.7; lg.gain.value = amp * 0.25; lfo.connect(lg).connect(gn.gain);
+      gn.gain.setValueAtTime(0.0001, t);
+      gn.gain.exponentialRampToValueAtTime(amp, t + 0.02 + i * 0.01);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(gn).connect(master); o.start(t); lfo.start(t); o.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1);
+    });
+    // The mallet hitting bronze: a short burst of filtered noise.
+    const len = Math.floor(ac.sampleRate * 0.25);
+    const buf = ac.createBuffer(1, len, ac.sampleRate); const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const n = ac.createBufferSource(); n.buffer = buf;
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 450; f.Q.value = 0.8;
+    const ng = ac.createGain(); ng.gain.value = 0.6;
+    n.connect(f).connect(ng).connect(master); n.start(t);
   }
 
   // Queue cannons so several deaths in one moment are each heard.

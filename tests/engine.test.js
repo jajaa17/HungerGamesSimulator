@@ -26,13 +26,15 @@ for (const id of ['74th', '75th', '50th', 'custom']) {
       const dead = g.tributes.filter(t => !t.alive);
       assert.equal(dead.length, g.tributes.length - g.victors.length);
       // every death appears in exactly one phase's death list and one ceremony
+      // (a tribute who died before the Games has no arena phase, ceremony or cannon)
+      const arenaDead = dead.filter(t => t.death.day > 0);
       const phaseDeaths = phases.flatMap(p => p.deaths);
-      assert.equal(new Set(phaseDeaths).size, dead.length);
+      assert.equal(new Set(phaseDeaths).size, arenaDead.length);
       const ceremonyDeaths = g.ceremonies.flatMap(c => c.fallen);
-      assert.equal(ceremonyDeaths.length, dead.length);
+      assert.equal(ceremonyDeaths.length, arenaDead.length);
       // every death is attached to an event (so its cannon can fire)
       const eventDeaths = phases.flatMap(p => p.events.flatMap(e => e.deaths));
-      assert.equal(eventDeaths.length, dead.length);
+      assert.equal(eventDeaths.length, arenaDead.length);
       // no tokens left unfilled
       phases.forEach(p => p.events.forEach(e => assert.ok(!/\{[A-Z]/.test(e.text) && !/\[[^\]]*\|/.test(e.text) && !/undefined|NaN/.test(e.text), e.text)));
       const memoir = buildMemoir(g).join(' ');
@@ -87,7 +89,7 @@ test('Control Room orders run and the AI President judges the Gamemaker', () => 
       phases.push(runNextPhase(g));
     }
     assert.ok(g.finished);
-    const dead = g.tributes.filter(t => !t.alive).length;
+    const dead = g.tributes.filter(t => !t.alive && t.death.day > 0).length;
     assert.equal(phases.flatMap(p => p.events.flatMap(e => e.deaths)).length, dead);
     const j = finalJudgement(g);
     assert.ok(j && j.lines.length);
@@ -209,4 +211,63 @@ test('Quarter Quells open with the card: doubled 50th, victors in the 75th, a ne
   const g = createGame(p.tributes, { arena: p.arena, gameNumber: 50 }, 2);
   const stages = runPrequel(g, p);
   assert.ok(stages[0].events[0].quell);
+});
+
+test('a saved game continues exactly where it left off', async () => {
+  const { serialize, deserialize } = await import('../src/engine/save.js');
+  const p = PRESETS['74th'];
+  const a = createGame(p.tributes, { arena: p.arena, controlRole: 'gamemaker' }, 42);
+  runPrequel(a, p);
+  for (let i = 0; i < 4; i++) runNextPhase(a);
+  const copy = deserialize(serialize({ game: a, screen: 'arena' })).game;
+  assert.ok(copy.control.blocked instanceof Set);
+  while (!a.finished) runNextPhase(a);
+  while (!copy.finished) runNextPhase(copy);
+  assert.deepEqual(copy.victors, a.victors);
+  assert.equal(copy.phases.length, a.phases.length);
+  assert.equal(copy.phases.at(-1).events.map(e => e.text).join('|'), a.phases.at(-1).events.map(e => e.text).join('|'));
+});
+
+test("director's cut: marked tributes die next phase, and the winner can change mid-Games", () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const p = PRESETS['74th'];
+    const g = createGame(p.tributes, { arena: p.arena, director: true }, seed);
+    runPrequel(g, p);
+    runNextPhase(g); runNextPhase(g);
+    const alive = g.tributes.filter(t => t.alive);
+    const doomed = alive.slice(0, 2).map(t => t.id);
+    const winner = alive.at(-1).id;
+    g.doomed = [...doomed];
+    g.settings.fatedVictors = [winner];
+    runNextPhase(g);
+    assert.ok(doomed.every(id => !g.tributes[id].alive));
+    while (!g.finished) runNextPhase(g);
+    assert.deepEqual(g.victors, [winner]);
+  }
+});
+
+test('rare deaths before the arena: parade, training, illness and the launch-plate mine', () => {
+  for (const kind of ['parade', 'training', 'illness']) {
+    const p = PRESETS['74th'];
+    const g = createGame(structuredClone(p.tributes), { arena: p.arena }, 77);
+    const stages = runPrequel(g, p, { preDeath: kind });
+    const pre = g.tributes.filter(t => t.death?.day === 0 && !t.bodyDouble);
+    assert.equal(pre.length, 1, kind);
+    const t = pre[0];
+    assert.ok(!['Katniss Everdeen', 'Peeta Mellark', 'Rue'].includes(t.name));
+    // they never reach the later stages or the arena
+    assert.ok(!stages.find(s => s.key === 'scores').events.some(e => e.ids.includes(t.id)));
+    assert.ok(!stages.find(s => s.key === 'interviews').order.includes(t.id));
+    while (!g.finished) runNextPhase(g);
+    assert.ok(!g.phases.some(ph => ph.events.some(e => e.ids?.includes(t.id))));
+    assert.ok(buildMemoir(g).join(' ').includes('before the gong') || buildMemoir(g).join(' ').includes('never even reached'));
+  }
+  const p = PRESETS['74th'];
+  const g = createGame(structuredClone(p.tributes), { arena: p.arena }, 5);
+  runPrequel(g, p);
+  g.forcePlateMine = true;
+  const bb = runNextPhase(g);
+  assert.ok(bb.plateMine && bb.plateMine.at >= 12 && bb.plateMine.at <= 48);
+  assert.equal(g.tributes[bb.plateMine.id].alive, false);
+  assert.ok(bb.events.some(e => e.deaths.includes(bb.plateMine.id)));
 });

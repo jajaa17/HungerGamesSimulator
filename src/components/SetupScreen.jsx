@@ -192,6 +192,10 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
               {mains.length > 0 && <button className="btn btn-link btn-sm text-muted-capitol p-0 ms-1" onClick={() => setMains([])}>clear</button>}
             </div>
             <div className="form-check form-switch mb-1">
+              <input className="form-check-input" type="checkbox" id="director" checked={!!settings.director} onChange={e => setSettings(s => ({ ...s, director: e.target.checked }))} />
+              <label className="form-check-label small" htmlFor="director">🎬 Director's cut: change the winner and choose who dies while the Games run</label>
+            </div>
+            <div className="form-check form-switch mb-1">
               <input className="form-check-input" type="checkbox" id="armour" checked={!!settings.plotArmour} onChange={e => setSettings(s => ({ ...s, plotArmour: e.target.checked }))} />
               <label className="form-check-label small" htmlFor="armour">🛡 Plot armour: main characters can't die until they're the last ones left</label>
             </div>

@@ -8,13 +8,15 @@ import FallenCeremony from './FallenCeremony.jsx';
 import ControlRoom from './ControlRoom.jsx';
 import HScroll from './HScroll.jsx';
 import FocusFight from './FocusFight.jsx';
+import DirectorPanel from './DirectorPanel.jsx';
+import LaunchCountdown from './LaunchCountdown.jsx';
 import { audio } from '../audio/audio.js';
 
 const SPEEDS = [1600, 1000, 650, 380, 160];
 // Slower speeds also wait a little longer for long cards, so there is time to read them.
 const readDelay = (ev, speed) => SPEEDS[speed] + (speed <= 2 && ev ? String(ev.text).split(/\s+/).length * (3 - speed) * 18 : 0);
 
-export default function ArenaScreen({ game, onFinish }) {
+export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
   const g = game;
   const [, force] = useState(0);
   const rerender = () => force(x => x + 1);
@@ -31,6 +33,8 @@ export default function ArenaScreen({ game, onFinish }) {
   const [viewPhase, setViewPhase] = useState(null); // null = follow the live phase
   const [focus, setFocus] = useState(null); // a main character's 1v1, shown on its own
   const [fightScenes, setFightScenes] = useState(true);
+  const [showDirector, setShowDirector] = useState(false);
+  const [launch, setLaunch] = useState(null); // the bloodbath, held back while the countdown runs
   const T = g.tributes;
 
   const current = g.phases[revealed.phase];
@@ -38,7 +42,7 @@ export default function ArenaScreen({ game, onFinish }) {
 
   // Deaths the viewer has already seen (so the tracker never spoils what is coming).
   const seenDead = useMemo(() => {
-    const s = new Set();
+    const s = new Set(T.filter(t => t.death && t.death.day === 0).map(t => t.id)); // died before the Games
     g.phases.forEach((p, pi) => {
       const evs = pi < revealed.phase ? p.events : pi === revealed.phase ? p.events.slice(0, revealed.count) : [];
       evs.forEach(e => e.deaths.forEach(id => s.add(id)));
@@ -48,8 +52,20 @@ export default function ArenaScreen({ game, onFinish }) {
   const view = useMemo(() => T.map(t => ({ ...t, alive: !seenDead.has(t.id) })), [seenDead, T]);
   const aliveCount = view.filter(t => t.alive).length;
 
+  // Sixty seconds on the plates, then the gong: the bloodbath is worked out first and shown after.
+  const startLaunch = () => {
+    audio.unlock();
+    if (launch || g.phases.length) return;
+    const p = runNextPhase(g);
+    if (!p) return;
+    setLaunch(p);
+    onPhase?.();
+  };
+  const endLaunch = () => { setLaunch(null); setRevealed({ phase: g.phases.length - 1, count: 0 }); rerender(); };
+
   const advance = useCallback(() => {
-    if (ceremony || focus) return;
+    if (ceremony || focus || launch) return;
+    if (revealed.phase < 0 && !g.phases.length) { startLaunch(); return; }
     if (revealing) { // finish this phase immediately, still firing a cannon per death
       const rest = current.events.slice(revealed.count);
       const deaths = rest.reduce((n, e) => n + e.deaths.length, 0);
@@ -63,7 +79,8 @@ export default function ArenaScreen({ game, onFinish }) {
     if (!p) return;
     setRevealed({ phase: g.phases.length - 1, count: 0 });
     rerender();
-  }, [ceremony, focus, revealing, current, revealed, g, onFinish]);
+    onPhase?.();
+  }, [ceremony, focus, launch, revealing, current, revealed, g, onFinish]);
 
   // Reveal one event at a time; each death fires the cannon and flashes the card.
   useEffect(() => {
@@ -107,6 +124,7 @@ export default function ArenaScreen({ game, onFinish }) {
       {focus && <FocusFight game={g} view={view} ev={focus} auto={auto}
         onDone={() => { setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }}
         onDisable={() => { setFightScenes(false); if (focus.deaths.length) audio.cannons(focus.deaths.length, 900); setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }} />}
+      {launch && <LaunchCountdown game={g} phase={launch} short={speed >= 3} onDone={endLaunch} />}
       {ceremony && <FallenCeremony game={g} ceremony={ceremony} onDone={() => { setCeremony(null); if (g.finished) onFinish(); }} speed={speed} />}
 
       <div className="capitol-panel p-3 mb-3">
@@ -124,18 +142,22 @@ export default function ArenaScreen({ game, onFinish }) {
             <button className="btn btn-gold" onClick={() => { audio.unlock(); advance(); }}>{nextLabel}</button>
             {g.control?.role !== 'observer' && <button className={`btn ${showControl ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => setShowControl(s => !s)}>{g.control.role === 'president' ? '🌹 Act as President' : '🎛 Act as Gamemaker'}{g.control.queue.length ? ` (${g.control.queue.length})` : ''}</button>}
             <button className="btn btn-outline-gold d-lg-none" onClick={() => setShowTracker(s => !s)}>Tributes</button>
+            {g.settings.director && !g.finished && <button className={`btn ${showDirector ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => setShowDirector(s => !s)}>🎬<span className="d-none d-md-inline"> Director</span>{g.doomed?.length ? ` (${g.doomed.length})` : ''}</button>}
+            {onSave && <button className="btn btn-outline-gold" title="Save and continue later" onClick={onSave}>💾<span className="d-none d-md-inline"> Save</span></button>}
           </div>
         </div>
       </div>
 
       <div className="row g-3">
         <div className={showTracker ? 'col-lg-8' : 'col-12'}>
+          {showDirector && g.settings.director && !g.finished && <DirectorPanel game={g} view={view} onClose={() => setShowDirector(false)} onChange={rerender} />}
           {showControl && g.control?.role !== 'observer' && !g.finished && <ControlRoom game={g} view={view} onClose={() => setShowControl(false)} onChange={rerender} />}
           {revealed.phase < 0 && (
             <div className="capitol-panel p-5 text-center">
-              <div className="font-display text-gold fs-4 mb-2">{T.length} tributes stand on their plates.</div>
+              <div className="font-display text-gold fs-4 mb-2">{view.filter(t => t.alive).length} tributes stand on their plates.</div>
+              {T.some(t => t.death?.day === 0) && <div className="tiny text-muted-capitol mb-2">Never reached the arena: {T.filter(t => t.death?.day === 0).map(t => `${t.name} (D${t.district})`).join(', ')}</div>}
               <div className="font-serif fs-5 text-gold-pale fst-italic mb-3">“Ladies and gentlemen, let the {g.settings.title.replace(/^The /, '')} begin!”</div>
-              <button className="btn btn-crimson btn-lg" onClick={() => { audio.unlock(); advance(); }}>Sound the gong</button>
+              <button className="btn btn-crimson btn-lg" onClick={startLaunch}>Start the countdown</button>
             </div>
           )}
           {revealed.phase >= 0 && (
