@@ -6,6 +6,7 @@ import { WEAPONS } from '../engine/weapons.js';
 import { Portrait, StoryText, BADGE_LABEL } from './common.jsx';
 import FallenCeremony from './FallenCeremony.jsx';
 import ControlRoom from './ControlRoom.jsx';
+import HScroll from './HScroll.jsx';
 import { audio } from '../audio/audio.js';
 
 const SPEEDS = [1600, 1000, 650, 380, 160];
@@ -23,6 +24,8 @@ export default function ArenaScreen({ game, onFinish }) {
   const [filter, setFilter] = useState('all');
   const [showControl, setShowControl] = useState(g.control?.role !== 'observer');
   const feedEnd = useRef(null);
+  const touchX = useRef(null);
+  const [viewPhase, setViewPhase] = useState(null); // null = follow the live phase
   const T = g.tributes;
 
   const current = g.phases[revealed.phase];
@@ -79,7 +82,9 @@ export default function ArenaScreen({ game, onFinish }) {
     if (auto) { const id = setTimeout(advance, SPEEDS[speed] * 2 + 400); return () => clearTimeout(id); }
   }, [revealing, ceremony, current, auto, speed, advance]);
 
-  useEffect(() => { feedEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [revealed]);
+  useEffect(() => { setViewPhase(null); }, [revealed.phase]);
+  useEffect(() => { if (viewPhase == null && revealed.count > 1) feedEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [revealed]);
+  const shownPhase = viewPhase ?? revealed.phase;
 
   const statusLabel = current ? current.label : 'The plates are rising';
   const isNight = current?.kind === 'night';
@@ -119,16 +124,42 @@ export default function ArenaScreen({ game, onFinish }) {
               <button className="btn btn-crimson btn-lg" onClick={() => { audio.unlock(); advance(); }}>Sound the gong</button>
             </div>
           )}
-          {g.phases.slice(0, revealed.phase + 1).map((p, pi) => {
-            const evs = pi === revealed.phase ? p.events.slice(0, revealed.count) : p.events;
+          {revealed.phase >= 0 && (
+            <HScroll className="phase-bar mb-2" hint={false}>
+              {g.phases.slice(0, revealed.phase + 1).map((p, pi) => {
+                const evs = pi === revealed.phase ? p.events.slice(0, revealed.count) : p.events;
+                const deaths = evs.reduce((n, e) => n + e.deaths.length, 0);
+                return (
+                  <button key={pi} className={`btn btn-sm ${pi === shownPhase ? 'btn-gold' : 'btn-outline-gold'}`} onClick={() => setViewPhase(pi === revealed.phase ? null : pi)}>
+                    {p.kind === 'night' ? '☾' : p.kind === 'bloodbath' ? '⚔' : '☀'} {p.label}{deaths ? <span className="dot">{deaths}</span> : null}
+                  </button>
+                );
+              })}
+            </HScroll>
+          )}
+          {revealed.phase >= 0 && !showTracker && <TributeStrip view={view} g={g} />}
+          {(() => {
+            const p = g.phases[shownPhase];
+            if (!p) return null;
+            const live = shownPhase === revealed.phase;
+            const evs = live ? p.events.slice(0, revealed.count) : p.events;
             const deaths = evs.reduce((n, e) => n + e.deaths.length, 0);
+            const go = d => { const n = Math.max(0, Math.min(revealed.phase, shownPhase + d)); setViewPhase(n === revealed.phase ? null : n); };
             return (
-              <section key={pi}>
-                <div className="phase-head"><span>{p.kind === 'night' ? '☾' : p.kind === 'bloodbath' ? '⚔' : '☀'} {p.label.toUpperCase()}</span><span className="count">{deaths ? `${deaths} cannon${deaths > 1 ? 's' : ''}` : 'no cannons'}</span></div>
-                {evs.map((e, ei) => <EventCard key={e.id} e={e} view={view} g={g} fresh={pi === revealed.phase && ei === revealed.count - 1} />)}
+              <section onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
+                onTouchEnd={e => { const dx = e.changedTouches[0].clientX - (touchX.current ?? e.changedTouches[0].clientX); if (Math.abs(dx) > 70) go(dx < 0 ? 1 : -1); touchX.current = null; }}>
+                <div className="d-flex justify-content-between align-items-center mt-2 gap-2">
+                  <button className="btn btn-sm btn-outline-gold" disabled={shownPhase <= 0} onClick={() => go(-1)}>‹ {g.phases[shownPhase - 1]?.label || ''}</button>
+                  <span className="tiny text-muted-capitol d-md-none">swipe for other days</span>
+                  <button className="btn btn-sm btn-outline-gold" disabled={shownPhase >= revealed.phase} onClick={() => go(1)}>{shownPhase < revealed.phase ? g.phases[shownPhase + 1]?.label : ''} ›</button>
+                </div>
+                <div className="phase-head mt-2"><span>{p.kind === 'night' ? '☾' : p.kind === 'bloodbath' ? '⚔' : '☀'} {p.label.toUpperCase()}{!live && <button className="btn btn-link btn-sm text-gold ms-2 p-0" onClick={() => setViewPhase(null)}>back to live ›</button>}</span><span className="count">{deaths ? `${deaths} cannon${deaths > 1 ? 's' : ''}` : 'no cannons'}</span></div>
+                <div className={`feed-grid ${showTracker ? '' : 'wide'}`}>
+                  {evs.map((e, ei) => <EventCard key={e.id} e={e} view={view} g={g} fresh={live && ei === revealed.count - 1} />)}
+                </div>
               </section>
             );
-          })}
+          })()}
           <div ref={feedEnd} />
         </div>
         {showTracker && (
@@ -216,5 +247,25 @@ function Tracker({ g, view, filter }) {
         );
       })}
     </div>
+  );
+}
+
+// Phones: a side-scrolling strip of every tribute instead of the long tracker.
+function TributeStrip({ view, g }) {
+  const list = [...view].sort((a, b) => (b.alive - a.alive) || a.district - b.district);
+  return (
+    <HScroll className="tribute-strip mb-2" hint={false}>
+      {list.map(t => {
+        const h = t.alive ? g.tributes[t.id].health : 0;
+        return (
+          <div key={t.id} className="ts" title={`${t.name} · D${t.district}`}>
+            <Portrait t={t} size={46} round dead={!t.alive} />
+            <span className="nm" style={{ color: t.alive ? 'var(--text)' : '#c9a3a3' }}>{t.name.replace(/ \(unnamed\)$/, '').split(' ')[0]}</span>
+            <span className="d-block text-muted-capitol">D{t.district}{t.alive && g.tributes[t.id].kills.length ? ` · ⚔${g.tributes[t.id].kills.length}` : ''}</span>
+            <div className="hb"><span style={{ width: `${h}%`, background: h > 60 ? '#4caf50' : h > 30 ? '#e0a526' : '#d33535' }} /></div>
+          </div>
+        );
+      })}
+    </HScroll>
   );
 }

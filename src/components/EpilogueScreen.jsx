@@ -91,6 +91,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
           <div className="col-md-5">
             <div className="capitol-panel p-3">
               <div className="panel-title mb-2">Kill leaderboard</div>
+              <div className="scroll-box scroll-thin">
               {leaderboard.length ? leaderboard.map((t, i) => (
                 <div key={t.id} className="d-flex align-items-center gap-2 py-1 border-bottom border-gold">
                   <span className="font-display text-gold" style={{ width: 22 }}>{i + 1}</span>
@@ -99,11 +100,13 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
                   <span className="font-display">{t.kills.length}</span>
                 </div>
               )) : <div className="text-muted-capitol small">No tribute killed another. The arena did it all.</div>}
+              </div>
             </div>
           </div>
           <div className="col-md-7">
             <div className="capitol-panel p-3">
               <div className="panel-title mb-2">Final placements</div>
+              <div className="scroll-box scroll-thin">
               {placements.map(t => (
                 <div key={t.id} className="d-flex align-items-center gap-2 py-1 border-bottom border-gold">
                   <span className="font-display text-gold" style={{ width: 28 }}>{t.death ? t.death.placement : 1}</span>
@@ -114,13 +117,14 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
                   </div>
                 </div>
               ))}
+              </div>
             </div>
           </div>
         </div>
       )}
 
       {tab === 'timeline' && (
-        <div className="capitol-panel p-4">
+        <div className="capitol-panel p-4 scroll-box scroll-thin">
           {g.timeline.map((e, i) => (
             <div key={i} className="timeline-item"><span className="font-display text-gold small me-2">DAY {e.day}</span>{P(e.text)}</div>
           ))}

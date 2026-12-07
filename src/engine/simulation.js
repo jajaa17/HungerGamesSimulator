@@ -748,27 +748,27 @@ function doHunt(g, phase, t, allies, others, night, processed) {
   if (r.chance(evade)) {
     processed.add(target.id);
     return event(g, phase, 'combat', fill(r.fresh('evade', [
-      '{H} tracked {B} through {loc}, but {B} heard them coming and vanished.',
-      '{B} watched from a treetop as {H} passed right underneath.',
-      '{H} found {B}\'s camp still warm, but {B} was long gone.',
-      '{B} doubled back through a stream and {H} lost the trail.',
-    ]), { B: target, H: huntersLabel, loc: loc(g) }, r), { ids: [t.id, target.id, ...pack.map(p => p.id)] });
+      '{hs} tracked {B} through {loc}, but {B} heard them coming and vanished.',
+      '{B} watched from a treetop as {hs} passed right underneath.',
+      '{hs} found {B}\'s camp still warm, but {B} was long gone.',
+      '{B} doubled back through a stream and {hs} lost the trail.',
+    ]), { B: target, hs: huntersLabel, loc: loc(g) }, r), { ids: [t.id, target.id, ...pack.map(p => p.id)] });
   }
   processed.add(target.id);
   const defenders = alliesOf(g, target).filter(a => !processed.has(a.id) && r.chance(0.5));
   defenders.forEach(d => processed.add(d.id));
   const ev = event(g, phase, 'combat', '', { ids: [t.id, target.id, ...pack.map(p => p.id), ...defenders.map(d => d.id)] });
   ev.text = fill(r.fresh('hunt-open', pack.length ? [
-    '{H} hunted as a pack through {loc}, and they found {B}.',
-    '{H} spread out in a line through {loc}. {B} was flushed out of hiding.',
+    '{hs} hunted as a pack through {loc}, and they found {B}.',
+    '{hs} spread out in a line through {loc}. {B} was flushed out of hiding.',
   ] : night ? [
-    'In the dark, {H} crept up on {B}\'s camp.',
-    '{H} followed the glow of {B}\'s breath in the cold night air.',
+    'In the dark, {hs} crept up on {B}\'s camp.',
+    '{hs} followed the glow of {B}\'s breath in the cold night air.',
   ] : [
-    '{H} picked up {B}\'s trail near {loc}.',
-    '{H} spotted {B} drinking at {loc}.',
-    '{B} turned a corner in {loc} and walked straight into {H}.',
-  ]), { H: huntersLabel, B: target, loc: loc(g) }, r);
+    '{hs} picked up {B}\'s trail near {loc}.',
+    '{hs} spotted {B} drinking at {loc}.',
+    '{B} turned a corner in {loc} and walked straight into {hs}.',
+  ]), { hs: huntersLabel, B: target, loc: loc(g) }, r);
   const out = duel(g, phase, ev, t, target, { helpers: pack, defenders, ambush: night && r.chance(0.5), silentOpen: r.chance(0.4) });
   if (defenders.length && (out === 'wound' || out === 'escape') && t.alive) {
     const d = defenders[0];

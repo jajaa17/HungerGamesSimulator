@@ -117,7 +117,7 @@ const P50 = [
   c50('Tile', 11, 'Male', 'Forager', null, {}, 'd/dc/Tile2.png'),
   c50('Chicory', 11, 'Female', 'Forager', null, {}, '7/71/ChicoryReaper.jpg'),
   c50('Blossom', 11, 'Female', 'Shadow', null, {}, '4/42/BlossomParade.jpg'),
-  c50('Haymitch Abernathy', 12, 'Male', 'Strategist', 'knives', { combat: 6, intellect: 9, survival: 7, charisma: 7 }, '8/80/HaymitchMJ.png'),
+  c50('Haymitch Abernathy', 12, 'Male', 'Strategist', 'knives', { combat: 6, intellect: 9, survival: 7, charisma: 7 }, '8/88/HaymitchSOTR.jpeg'),
   c50('Wyatt Callow', 12, 'Male', 'Strategist', null, { intellect: 8 }, '1/16/WyattFB.png'),
   c50('Maysilee Donner', 12, 'Female', 'Strategist', 'blowgun', { intellect: 8, stealth: 7 }, 'f/f1/Maysilee_Donner_SOTR.jpg'),
   c50('Louella McCoy', 12, 'Female', 'Forager', null, { combat: 2 }, '6/6c/LouellaTrailer.jpeg'),
