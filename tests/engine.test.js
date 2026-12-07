@@ -95,3 +95,32 @@ test('Control Room orders run and the AI President judges the Gamemaker', () => 
   }
   console.log('gamemakers executed', executed, 'of 40');
 });
+
+test('main characters get spotlight fights', () => {
+  let spot = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const { phases } = play('74th', seed, { mainCharacters: [23, 22] });
+    phases.forEach(p => p.events.forEach(e => { if (e.spotlight) { spot++; assert.ok(e.spotlight.beats.length >= 2 && e.spotlight.outcome); } }));
+  }
+  assert.ok(spot > 10);
+});
+
+test('memoir reads cleanly in first person', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const p = PRESETS[['74th', '75th', '50th'][seed % 3]];
+    const g = createGame(p.tributes, { arena: p.arena, ruleChange: p.ruleChange, mainCharacters: [0, 3] }, seed);
+    runPrequel(g, p);
+    while (!g.finished) runNextPhase(g);
+    const m = buildMemoir(g).join(' ');
+    assert.doesNotMatch(m, /betrayed I\b|\(unnamed\)|Rule change:|undefined|NaN/);
+  }
+});
+
+test('interactive prequel leaves interviews for the player, and the parade knows each costume', () => {
+  const p = PRESETS['74th'];
+  const g = createGame(p.tributes, { arena: p.arena }, 9);
+  const stages = runPrequel(g, p, { interactive: true });
+  const iv = stages.find(s => s.key === 'interviews');
+  assert.equal(iv.events.length, 0);
+  assert.ok(stages.find(s => s.key === 'parade').events.filter(e => e.district).every(e => e.costume));
+});

@@ -7,6 +7,7 @@ import { Portrait, StoryText, BADGE_LABEL } from './common.jsx';
 import FallenCeremony from './FallenCeremony.jsx';
 import ControlRoom from './ControlRoom.jsx';
 import HScroll from './HScroll.jsx';
+import FocusFight from './FocusFight.jsx';
 import { audio } from '../audio/audio.js';
 
 const SPEEDS = [1600, 1000, 650, 380, 160];
@@ -26,6 +27,8 @@ export default function ArenaScreen({ game, onFinish }) {
   const feedEnd = useRef(null);
   const touchX = useRef(null);
   const [viewPhase, setViewPhase] = useState(null); // null = follow the live phase
+  const [focus, setFocus] = useState(null); // a main character's 1v1, shown on its own
+  const [fightScenes, setFightScenes] = useState(true);
   const T = g.tributes;
 
   const current = g.phases[revealed.phase];
@@ -44,7 +47,7 @@ export default function ArenaScreen({ game, onFinish }) {
   const aliveCount = view.filter(t => t.alive).length;
 
   const advance = useCallback(() => {
-    if (ceremony) return;
+    if (ceremony || focus) return;
     if (revealing) { // finish this phase immediately, still firing a cannon per death
       const rest = current.events.slice(revealed.count);
       const deaths = rest.reduce((n, e) => n + e.deaths.length, 0);
@@ -58,29 +61,30 @@ export default function ArenaScreen({ game, onFinish }) {
     if (!p) return;
     setRevealed({ phase: g.phases.length - 1, count: 0 });
     rerender();
-  }, [ceremony, revealing, current, revealed, g, onFinish]);
+  }, [ceremony, focus, revealing, current, revealed, g, onFinish]);
 
   // Reveal one event at a time; each death fires the cannon and flashes the card.
   useEffect(() => {
-    if (!revealing) return;
+    if (!revealing || focus) return;
     const id = setTimeout(() => {
       const ev = current.events[revealed.count];
+      if (ev.spotlight && fightScenes && !ev.spotlightShown) { ev.spotlightShown = true; setFocus(ev); return; }
       if (ev.deaths.length) { audio.cannons(ev.deaths.length, 900); setFlash(f => f + 1); }
       setRevealed(r => ({ ...r, count: r.count + 1 }));
     }, revealed.count === 0 ? 350 : SPEEDS[speed]);
     return () => clearTimeout(id);
-  }, [revealing, revealed, speed]);
+  }, [revealing, revealed, speed, focus, fightScenes]);
 
   // When a phase finishes revealing: open the ceremony if one is due, or keep auto-playing.
   useEffect(() => {
-    if (revealing || ceremony || !current) return;
+    if (revealing || ceremony || focus || !current) return;
     if (current.ceremony && !current.ceremonyShown) {
       const id = setTimeout(() => { current.ceremonyShown = true; setCeremony(current.ceremony); }, 900);
       return () => clearTimeout(id);
     }
     if (g.finished) { const id = setTimeout(onFinish, 2500); return () => clearTimeout(id); }
     if (auto) { const id = setTimeout(advance, SPEEDS[speed] * 2 + 400); return () => clearTimeout(id); }
-  }, [revealing, ceremony, current, auto, speed, advance]);
+  }, [revealing, ceremony, focus, current, auto, speed, advance]);
 
   useEffect(() => { setViewPhase(null); }, [revealed.phase]);
   useEffect(() => { if (viewPhase == null && revealed.count > 1) feedEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [revealed]);
@@ -93,6 +97,9 @@ export default function ArenaScreen({ game, onFinish }) {
   return (
     <div className="container-xxl py-3">
       {flash > 0 && <div key={flash} className="screen-flash" />}
+      {focus && <FocusFight game={g} view={view} ev={focus} auto={auto}
+        onDone={() => { setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }}
+        onDisable={() => { setFightScenes(false); if (focus.deaths.length) audio.cannons(focus.deaths.length, 900); setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }} />}
       {ceremony && <FallenCeremony game={g} ceremony={ceremony} onDone={() => { setCeremony(null); if (g.finished) onFinish(); }} speed={speed} />}
 
       <div className="capitol-panel p-3 mb-3">

@@ -1,0 +1,58 @@
+import React, { useEffect, useState } from 'react';
+import { Portrait, StoryText } from './common.jsx';
+import { presidentize } from '../engine/simulation.js';
+import { DISTRICTS } from '../data/districts.js';
+import { audio } from '../audio/audio.js';
+
+// A main character's one-on-one fight: the arena falls away and only the two of them remain.
+export default function FocusFight({ game, view, ev, auto, onDone, onDisable }) {
+  const T = game.tributes;
+  const chips = view || T; // what the viewer has seen so far: no spoilers in the name chips
+  const s = ev.spotlight;
+  const a = T[s.a]; const b = T[s.b];
+  const steps = [s.intro, ...s.beats, s.outcome].filter(Boolean);
+  const [n, setN] = useState(1);
+  const done = n >= steps.length;
+  const dead = done ? ev.deaths.filter(id => id === a.id || id === b.id) : [];
+
+  useEffect(() => {
+    if (done) {
+      if (ev.deaths.length) audio.cannons(ev.deaths.length, 900);
+      if (auto) { const id = setTimeout(onDone, 3200); return () => clearTimeout(id); }
+      return;
+    }
+    const id = setTimeout(() => setN(x => x + 1), auto ? 1900 : 2600);
+    return () => clearTimeout(id);
+  }, [n, done]);
+
+  const side = (t, other) => (
+    <div className={`focus-side ${dead.includes(t.id) ? 'fallen' : done && !dead.includes(t.id) && dead.includes(other.id) ? 'won' : ''}`} style={{ '--dc': DISTRICTS[t.district]?.color }}>
+      <Portrait t={t} size={128} className="focus-portrait" />
+      <div className="font-display text-gold-pale mt-2 small">{t.name.replace(/ \(unnamed\)$/, '')}</div>
+      <div className="tiny text-muted-capitol">District {t.district}{game.settings.mainCharacters.includes(t.id) ? ' · ★' : ''}</div>
+    </div>
+  );
+
+  return (
+    <div className="focus-overlay" role="dialog" aria-label="Fight scene">
+      <div className="focus-box">
+        <div className="focus-bug">● LIVE · CAPITOL TV · FEATURED FIGHT</div>
+        <div className="focus-duel">
+          {side(a, b)}
+          <div className="focus-vs">VS</div>
+          {side(b, a)}
+        </div>
+        <div className="focus-text">
+          {steps.slice(0, n).map((x, i) => (
+            <p key={i} className={`story-line fade-in ${i === steps.length - 1 && done ? 'focus-outcome' : ''}`}><StoryText text={presidentize(game, x)} tributes={chips} /></p>
+          ))}
+        </div>
+        <div className="d-flex gap-2 justify-content-center flex-wrap mt-2">
+          {!done && <button className="btn btn-outline-gold btn-sm" onClick={() => setN(steps.length)}>Show the outcome</button>}
+          {done && <button className="btn btn-gold" onClick={onDone}>Back to the arena</button>}
+          <button className="btn btn-link btn-sm text-muted-capitol" onClick={onDisable}>Stop showing fight scenes</button>
+        </div>
+      </div>
+    </div>
+  );
+}

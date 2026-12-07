@@ -25,6 +25,8 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
     // Optional: up to two tributes the story bends toward. Empty = left to the odds.
     fatedVictors: (options.fatedVictors || (options.fatedVictor != null ? [options.fatedVictor] : [])).slice(0, 2),
     president: options.president || 'Coriolanus Snow',
+    mainCharacters: options.mainCharacters || [],
+    favoredDistricts: options.favoredDistricts || [],
     headGamemaker: options.headGamemaker || '',
   };
   const tributes = roster.map((r, i) => {
@@ -124,7 +126,36 @@ function hurt(t, amount, by = null) {
 
 // ---------- combat ----------
 // Returns the outcome; narration is appended to ev.
+const FIGHT_BEATS = [
+  '{A} and {B} circled each other, neither willing to strike first.',
+  '{B} feinted left; {A} didn\'t fall for it.',
+  'Steel rang against steel. {A} was pushed back a step, then two.',
+  '{A} slipped on wet ground and rolled clear just as {B} struck where {A.his} head had been.',
+  'For a moment they were close enough to hear each other breathe.',
+  '{B} landed a blow that split {A}\'s lip. {A} spat blood and grinned.',
+  '{A} threw a fistful of dirt into {B}\'s eyes.',
+  'They crashed through the undergrowth, grappling, each trying to get on top.',
+  '{A} thought of home for half a second. It nearly cost {A.him} everything.',
+  'The cameras swung to follow. Somewhere in the Capitol, a crowd held its breath.',
+];
+
+// Main characters get their fights told in full, beat by beat.
 function duel(g, phase, ev, a, b, opts = {}) {
+  const mains = g.settings.mainCharacters;
+  if (mains.length && (mains.includes(a.id) || mains.includes(b.id)) && !opts.noSpotlight) {
+    const r = g.rng;
+    const before = ev.text;
+    const beats = r.shuffle(FIGHT_BEATS).slice(0, r.int(2, 4)).map(x => fill(x, { A: a, B: b }, r));
+    const out = duelCore(g, phase, ev, a, b, opts);
+    const outcome = ev.text.slice(before.length).trim();
+    ev.text = [before, beats.join(' '), outcome].filter(Boolean).join(' ');
+    ev.spotlight = { a: a.id, b: b.id, intro: before, beats, outcome, result: out };
+    return out;
+  }
+  return duelCore(g, phase, ev, a, b, opts);
+}
+
+function duelCore(g, phase, ev, a, b, opts = {}) {
   const r = g.rng;
   const helpers = (opts.helpers || []).filter(h => h.alive);
   const endgame = alive(g).length <= 4;
@@ -432,6 +463,7 @@ function runDayNight(g, phase, night) {
 
   // 4. Gamemaker hazard (more likely when the audience is bored)
   let p = INTENSITY[g.settings.intensity] ?? 0.35;
+  if (g.hazardBlackout > 0) { g.hazardBlackout -= 1; p = 0; }
   if (p > 0) p += Math.min(0.35, g.quietPhases * 0.15);
   if (r.chance(p) && alive(g).length > 2) runHazard(g, phase, night, processed);
 
@@ -662,6 +694,7 @@ function act(g, phase, t, night, processed, quiet) {
     ['camera', t.stats.charisma >= 7 && !night ? 0.6 : 0.1],
     ['mind', t.sanity < 45 ? 1.4 : 0.25],
     ['defy', t.defianceActs.length < 2 ? 0.06 + (t.sanity < 50 ? 0.1 : 0) + (t.mourning ? 0.9 : 0) + (left <= 3 ? 0.25 : 0) + (g.settings.arena === '50th' && left <= 3 ? 0.4 : 0) : 0],
+    ['sabotage', !t.sabotaged && (t.stats.intellect >= 8 || t.defiance > 0 || t.weapon === 'wire') ? 0.1 + (left <= 6 ? 0.25 : 0) + (t.defiance > 0 ? 0.1 : 0) : 0],
     ['quiet', night ? 3 : 1.6],
   ];
   const choice = r.weighted(options);
@@ -682,6 +715,7 @@ function act(g, phase, t, night, processed, quiet) {
       return event(g, phase, 'survival', fill(r.fresh('trap', ['{A} spent the {time} building a snare along a game trail near {loc}.', '{A} dug a pit lined with sharpened sticks and covered it with leaves.', '{A} rigged a deadfall above the path to the water and smiled to {A.self}.', '{A} strung a tripwire between two trees, then strung another.']), { ...ctx, time: night ? 'night' : 'day' }, r), { ids: [t.id] });
     case 'raid': return doRaid(g, phase, t, ctx);
     case 'defy': return doDefy(g, phase, t, ctx);
+    case 'sabotage': return doSabotage(g, phase, t, ctx, processed);
     case 'ally': {
       const cands = alive(g).filter(o => o.id !== t.id && !o.career && o.alliance == null && !processed.has(o.id));
       if (!cands.length || !r.chance(0.6)) break;
@@ -954,4 +988,62 @@ function snowsWrath(g, phase, t, night, processed) {
     ]), ctx, r), { ids: [t.id] });
     g.timeline.push({ day: g.day, text: `President Snow chose to let ${t.name} live, for now` });
   }
+}
+
+// ---------- Sabotage: turning the arena against the Capitol ----------
+function doSabotage(g, phase, t, ctx, processed) {
+  const r = g.rng;
+  t.sabotaged = true;
+  const enemies = alive(g).filter(o => o.id !== t.id && !isAlly(o, t) && !processed.has(o.id));
+  const options = ['forcefield', 'cameras', 'water', 'mutts'];
+  if (t.weapon === 'wire' || g.settings.arena === '75th' || t.stats.intellect >= 9) options.push('lightning');
+  const kind = r.pick(options);
+  let ev;
+  switch (kind) {
+    case 'forcefield': {
+      // Haymitch's trick: the edge of the arena throws back whatever hits it.
+      const foe = enemies.length ? r.weighted(enemies.map(o => [o, 1 + o.kills.length + (o.career ? 2 : 0)])) : null;
+      ev = event(g, phase, 'defiance', fill('{A} threw a rock over the cliff at the edge of the arena and watched it fly straight back. A force field. The Gamemakers had built the arena\'s edge as a wall, and {A} had just found it.', ctx, r), { ids: [t.id] });
+      if (foe) {
+        processed.add(foe.id);
+        ev.ids.push(foe.id);
+        ev.text += ' ' + fill('When {B} came for {A.him} with a thrown weapon, {A} stepped aside at the edge. The weapon hit the force field, flew back, and buried itself in {B}.', { A: t, B: foe }, r);
+        kill(g, phase, ev, foe, { killer: t, cause: `killed by ${t.name} using the force field`, memoir: 'killed by their own weapon, thrown back by the force field' });
+      }
+      break;
+    }
+    case 'lightning': {
+      ev = event(g, phase, 'defiance', fill('{A} strung wire from the lightning tree down to the water, then waited for the strike. When it came, the current ran straight into the force field. For one blinding second the sky over the arena cracked open, and every screen in the Capitol went white.', ctx, r), { ids: [t.id] });
+      g.hazardBlackout = 3; // the Gamemakers lose control for a while
+      t.defiance += 1;
+      break;
+    }
+    case 'cameras':
+      ev = event(g, phase, 'defiance', fill('{A} found a hidden camera in a tree, then another, and another. {A.He} smashed every one {A.he} could reach. For hours, the Capitol could not see {A.him}.', ctx, r), { ids: [t.id] });
+      t.stats.stealth = Math.min(10, t.stats.stealth + 2);
+      break;
+    case 'water': {
+      const careers = alive(g).filter(o => o.career && o.id !== t.id && !isAlly(o, t));
+      ev = event(g, phase, 'defiance', fill('{A} worked out which pond the Gamemakers had poisoned and quietly diverted it into the stream the Careers drank from.', ctx, r), { ids: [t.id] });
+      const victim = careers.length ? r.pick(careers) : null;
+      if (victim && r.chance(0.5)) {
+        processed.add(victim.id); ev.ids.push(victim.id);
+        ev.text += ' ' + fill('{B} drank first.', { B: victim }, r);
+        kill(g, phase, ev, victim, { killer: t, cause: `poisoned by ${t.name}`, memoir: 'poisoned by water turned against the Careers' });
+      } else careers.forEach(o => { o.health = Math.max(5, o.health - 15); });
+      break;
+    }
+    default: {
+      ev = event(g, phase, 'defiance', fill('{A} studied the mutts from a treetop for hours, then laid a trail of blood that led them straight into the Careers\' camp.', ctx, r), { ids: [t.id] });
+      const camp = alive(g).filter(o => o.career && !processed.has(o.id) && o.id !== t.id);
+      camp.slice(0, 2).forEach(o => {
+        processed.add(o.id); ev.ids.push(o.id);
+        if (r.chance(0.4)) { ev.text += ' ' + fill('The mutts caught {B} asleep.', { B: o }, r); kill(g, phase, ev, o, { killer: t, cause: `mutts lured by ${t.name}`, memoir: 'torn apart by mutts lured into the Careers\' camp' }); }
+        else hurt(o, 25);
+      });
+    }
+  }
+  t.defiance += 1; t.sponsorPoints += 3;
+  g.timeline.push({ day: g.day, text: `${t.name} sabotaged the arena (${{ forcefield: 'the force field', lightning: 'the lightning tree', cameras: 'the cameras', water: 'the poisoned water', mutts: 'the mutts' }[kind]})` });
+  return ev;
 }

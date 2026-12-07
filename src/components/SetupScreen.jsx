@@ -16,6 +16,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   const [roster, setRoster] = useState(() => initial?.roster || cloneRoster(PRESETS['74th'].tributes));
   const [settings, setSettings] = useState(() => initial?.settings || presetSettings(PRESETS['74th']));
   const [fated, setFated] = useState(() => (Array.isArray(initial?.fated) ? initial.fated : []));
+  const [mains, setMains] = useState(() => (Array.isArray(initial?.settings?.mainCharacters) ? initial.settings.mainCharacters : []));
   const [filter, setFilter] = useState('');
   const [moreOpen, setMoreOpen] = useState(() => window.innerWidth >= 992);
   const fileRef = useRef(null);
@@ -27,11 +28,14 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
 
   const choosePreset = id => {
     const p = PRESETS[id];
-    setPresetId(id); setRoster(cloneRoster(p.tributes)); setSettings(presetSettings(p)); setFated([]);
+    setPresetId(id); setRoster(cloneRoster(p.tributes)); setSettings(presetSettings(p)); setFated([]); setMains([]);
   };
 
   const update = (i, patch) => setRoster(r => r.map((t, j) => (j === i ? { ...t, ...patch } : t)));
-  const remove = i => { setRoster(r => r.filter((_, j) => j !== i)); setFated([]); };
+  const remove = i => { setRoster(r => r.filter((_, j) => j !== i)); setFated([]); setMains([]); };
+  const toggleMain = i => setMains(m => (m.includes(i) ? m.filter(x => x !== i) : [...m, i].slice(-4)));
+  const favored = settings.favoredDistricts || [];
+  const toggleFav = d => setSettings(s => ({ ...s, favoredDistricts: favored.includes(d) ? favored.filter(x => x !== d) : [...favored, d] }));
   const toggleFate = i => setFated(f => (f.includes(i) ? f.filter(x => x !== i) : [...f, i].slice(-2)));
   const add = d => setRoster(r => [...r, { name: randomName('Female', d), district: d, gender: 'Female', career: CAREER_DISTRICTS.includes(d), archetype: 'Forager', signature: null, stats: {}, portrait: '' }]);
 
@@ -69,7 +73,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   });
 
   const canStart = roster.length >= 2;
-  const start = () => onStart({ roster, settings: { ...settings, fatedVictors: fated }, preset: PRESETS[presetId], presetId, fated });
+  const start = () => onStart({ roster, settings: { ...settings, fatedVictors: fated, mainCharacters: mains, favoredDistricts: favored }, preset: PRESETS[presetId], presetId, fated });
 
   return (
     <div className="container-xxl pb-5">
@@ -161,7 +165,21 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
               {fated.length ? fated.map(i => <span key={i} className="badge bg-dark border border-gold text-gold me-1">✦ {roster[i]?.name}</span>) : <span className="text-muted-capitol">Left to the odds: anyone can win.</span>}
               {fated.length > 0 && <button className="btn btn-link btn-sm text-muted-capitol p-0 ms-1" onClick={() => setFated([])}>clear</button>}
             </div>
-            <div className="tiny text-muted-capitol mb-3">Tap ✦ on up to two tributes to write the ending. Two picks means two Victors. The arena still tries to kill them.</div>
+            <div className="tiny text-muted-capitol mb-2">Tap ✦ on up to two tributes to write the ending. Two picks means two Victors. The arena still tries to kill them.</div>
+            <label className="form-label tiny text-muted-capitol mb-1 mt-1">Main characters (optional)</label>
+            <div className="mb-1 small">
+              {mains.length ? mains.map(i => <span key={i} className="badge bg-dark border text-info me-1" style={{ borderColor: '#9ec5ff' }}>★ {roster[i]?.name}</span>) : <span className="text-muted-capitol">None: the cameras follow everyone.</span>}
+              {mains.length > 0 && <button className="btn btn-link btn-sm text-muted-capitol p-0 ms-1" onClick={() => setMains([])}>clear</button>}
+            </div>
+            <div className="tiny text-muted-capitol mb-2">Tap ★ on up to four tributes. Their one-on-one fights play as a featured scene with only the two of them on screen.</div>
+            <label className="form-label tiny text-muted-capitol mb-1">Capitol favourites (optional)</label>
+            <div className="hscroll mb-1">
+              {Array.from({ length: 12 }, (_, k) => k + 1).map(d => (
+                <button key={d} className={`btn btn-sm ${favored.includes(d) ? 'btn-gold' : 'btn-outline-gold'}`} onClick={() => toggleFav(d)}>D{d}</button>
+              ))}
+            </div>
+            <div className="tiny text-muted-capitol mb-2">The crowd loves these districts: bigger cheers at the parade and interviews, more sponsors. You can change them again before the interviews.</div>
+            <div className="mb-3" />
             <button className="btn btn-gold w-100 py-2" disabled={!canStart} onClick={start}>Begin the Reaping →</button>
           </div>
 
@@ -214,7 +232,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
                 </div>
                 <HScroll hint={false}>
                   {shown.map(([t, i]) => (
-                    <TributeEditor key={i} t={t} i={i} fated={fated.includes(i)} toggleFate={toggleFate} update={update} remove={remove} reroll={rerollOne} />
+                    <TributeEditor key={i} t={t} i={i} fated={fated.includes(i)} toggleFate={toggleFate} main={mains.includes(i)} toggleMain={toggleMain} update={update} remove={remove} reroll={rerollOne} />
                   ))}
                 </HScroll>
               </div>
@@ -228,15 +246,20 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   );
 }
 
-function TributeEditor({ t, i, fated, toggleFate, update, remove, reroll }) {
+function TributeEditor({ t, i, fated, toggleFate, main, toggleMain, update, remove, reroll }) {
   return (
-    <div className={`tribute-edit compact ${fated ? 'fated' : ''}`} style={{ borderLeft: `3px solid ${DISTRICTS[t.district]?.color}` }}>
+    <div className={`tribute-edit compact ${fated ? 'fated' : ''} ${main ? 'main-char' : ''}`} style={{ borderLeft: `3px solid ${DISTRICTS[t.district]?.color}` }}>
       <div className="d-flex gap-2">
-        <Portrait t={t} size={58} />
+        <div className="d-flex flex-column gap-1 flex-shrink-0" style={{ width: 58 }}>
+          <Portrait t={t} size={58} />
+          <div className="d-flex gap-1">
+            <button className={`btn btn-sm mini-btn flex-fill ${fated ? 'btn-gold' : 'btn-outline-gold'}`} title="Fated Victor" aria-label="Fated Victor" onClick={() => toggleFate(i)}>✦</button>
+            <button className={`btn btn-sm mini-btn flex-fill ${main ? 'btn-info' : 'btn-outline-info'}`} title="Main character: featured fight scenes" aria-label="Main character" onClick={() => toggleMain(i)}>★</button>
+          </div>
+        </div>
         <div className="flex-fill min-w-0">
           <div className="d-flex gap-1 mb-1">
             <input className="form-control fw-semibold" value={t.name} onChange={e => update(i, { name: e.target.value })} aria-label="Name" />
-            <button className={`btn btn-sm ${fated ? 'btn-gold' : 'btn-outline-gold'}`} title="Fated Victor" onClick={() => toggleFate(i)}>✦</button>
             <button className="btn btn-sm btn-outline-gold" title="Random name & portrait" onClick={() => reroll(i)}>🎲</button>
             <button className="btn btn-sm btn-outline-secondary" title="Remove" onClick={() => remove(i)}>✕</button>
           </div>

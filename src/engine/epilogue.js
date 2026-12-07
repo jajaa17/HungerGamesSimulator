@@ -85,15 +85,18 @@ export function buildMemoir(g) {
     ]) + ally;
   }
 
-  function momentSentence(text) {
-    const mine = text.includes(victor.name);
-    const t = text.replace(victor.name, 'I');
+  function momentSentence(raw) {
+    const text = raw.replace(/ \(unnamed\)/g, '');
+    const vn = victor.name.replace(/ \(unnamed\)$/, '');
+    const mine = text.includes(vn);
+    // First person: "I" when the victor leads the sentence, "me" everywhere else.
+    const t = text.startsWith(vn) ? 'I' + text.slice(vn.length).split(vn).join('me') : text.split(vn).join('me');
     if (/defied/.test(text)) return mine ? 'I defied the Capitol in that arena. I knew someone was watching. I did it anyway.' : `${text.replace(' defied the Capitol', '')} defied the Capitol on camera. I remember thinking: they are dead now. They just don't know it.`;
     if (/Snow chose/.test(text)) return mine ? 'Then the attacks stopped. I didn\'t understand why. I do now.' : `${text.replace('President Snow chose to let ', '').replace(' live, for now', '')} survived everything they threw. Snow let it go. Snow never lets anything go.`;
     if (/Feast/.test(text)) return r.pick(['Then came the Feast, the Gamemakers\' invitation to die at the Cornucopia.', 'The Feast was announced, and every tribute knew it was a trap, and most of us went anyway.']);
-    if (/betrayed/.test(text)) return mine && text.startsWith(victor.name) ? `${t}. I tell myself there was no other way.` : `${t.replace(/\(the Career Pack split\)/, '').trim()}. ${/Career/.test(text) ? 'The Career Pack ate itself, as it always does.' : 'That is what the arena does to people.'}`;
-    if (/Alliance/i.test(text)) return mine ? `${t.replace(/^Alliance( formed)?: /, 'I joined forces with ').replace('I, ', '').replace(/, I\b/, '').replace(/ and I$/, '')}.` : '';
-    if (/rule change/.test(text)) return 'The rule change came: two from one district could win. I let myself hope.';
+    if (/betrayed/.test(text)) return mine && text.startsWith(vn) ? `${t}. I tell myself there was no other way.` : `${t.replace(/\(the Career Pack split\)/, '').trim()}. ${/Career/.test(text) ? 'The Career Pack ate itself, as it always does.' : 'That is what the arena does to people.'}`;
+    if (/Alliance/i.test(text)) return mine ? `${t.replace(/^Alliance( formed)?: /, 'I joined forces with ').replace(/\b(I|me), /, '').replace(/, (I|me)\b/, '').replace(/ and (I|me)$/, '')}.` : '';
+    if (/rule change/i.test(text)) return 'The rule change came: two from one district could win. I let myself hope.';
     if (/revoked/.test(text)) return 'Then they took it back. Of course they did.';
     if (/destroyed/.test(text)) return mine ? 'I blew up the Careers\' supplies. For a day, they were as hungry as the rest of us.' : `${t}. For one day the Careers were as hungry as the rest of us.`;
     return t + '.';
@@ -108,7 +111,7 @@ export function buildMemoir(g) {
     'I go back to District ' + victor.district + ' a hero. The families of the dead are lining the streets. I can\'t look at them.',
     'Every night I see the faces in the sky. I know all of their names. I wrote them all down here, so you would too.',
   ]));
-  return paras.filter(Boolean);
+  return paras.filter(Boolean).map(x => x.replace(/ \(unnamed\)/g, ''));
 }
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);

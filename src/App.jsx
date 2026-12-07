@@ -40,7 +40,7 @@ export default function App() {
       headGamemaker: cfg.settings.headGamemaker || '',
       controlRole: cfg.settings.controlRole || 'observer',
     });
-    const st = runPrequel(g, meta);
+    const st = runPrequel(g, meta, { interactive: true });
     recorded.current = false;
     setGame(g); setStages(st); setScreen('prequel');
   };

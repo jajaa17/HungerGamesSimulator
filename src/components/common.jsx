@@ -111,7 +111,7 @@ export function Header({ onHome, onChronicle, right }) {
           <AudioControls />
         </div>
       </div>
-      <div className="ticker"><span>{TICKER.repeat(6)}</span></div>
+      <div className="ticker"><div className="live-bug">LIVE</div><span style={{ paddingLeft: 64 }}>{TICKER.repeat(6)}</span></div>
     </header>
   );
 }
