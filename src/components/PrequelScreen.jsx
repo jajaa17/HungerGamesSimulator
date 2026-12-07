@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Portrait, StoryText, Seal } from './common.jsx';
+import HScroll from './HScroll.jsx';
 import { DISTRICTS } from '../data/districts.js';
 import { presidentize } from '../engine/simulation.js';
 import { audio } from '../audio/audio.js';
@@ -59,15 +60,15 @@ export default function PrequelScreen({ game, stages, onEnterArena }) {
         <div className="d-flex justify-content-center mb-3 opacity-50"><Seal size={70} /></div>
       )}
 
-      <div className="row g-3">
+      <HScroll className={stage.events.length > 6 ? 'two-rows' : 'one-row'}>
         {stage.events.slice(0, shown).map((e, i) => {
           const people = e.ids.map(id => T[id]).filter(Boolean);
           return (
-            <div className={stage.key === 'parade' || stage.key === 'reaping' ? 'col-12' : 'col-md-6'} key={i}>
-              <div className="capitol-panel story-card p-3 h-100 d-flex gap-3 align-items-start" style={e.district ? { borderLeft: `3px solid ${DISTRICTS[e.district]?.color}` } : undefined}>
+            <div key={i}>
+              <div className="capitol-panel story-card compact d-flex gap-2 align-items-start" style={e.district ? { borderLeft: `3px solid ${DISTRICTS[e.district]?.color}` } : undefined}>
                 {e.score != null ? <div className="score-badge">{e.score}</div> : null}
                 <div className="d-flex gap-1 flex-shrink-0">
-                  {people.slice(0, stage.key === 'parade' ? 4 : 2).map(t => <Portrait key={t.id} t={t} size={stage.key === 'parade' ? 54 : 58} />)}
+                  {people.slice(0, stage.key === 'parade' ? 4 : 2).map(t => <Portrait key={t.id} t={t} size={44} />)}
                 </div>
                 <div className="flex-fill">
                   {e.tag && <span className={`ev-badge ev-${e.tag} me-2`}>{e.tag}</span>}
@@ -78,9 +79,10 @@ export default function PrequelScreen({ game, stages, onEnterArena }) {
             </div>
           );
         })}
-      </div>
+      </HScroll>
+      <div className="text-center tiny text-muted-capitol mt-1">{shown} of {stage.events.length}</div>
 
-      <div className="d-flex justify-content-center gap-2 mt-4 flex-wrap">
+      <div className="d-flex justify-content-center gap-2 mt-3 flex-wrap">
         {shown < stage.events.length && <button className="btn btn-outline-gold" onClick={() => setShown(stage.events.length)}>Show all</button>}
         {idx > 0 && <button className="btn btn-outline-gold" onClick={() => setIdx(idx - 1)}>← Back</button>}
         {!last && <button className="btn btn-gold" onClick={() => setIdx(idx + 1)}>Next: {stages[idx + 1].title.replace(' with Caesar Flickerman', '')} →</button>}

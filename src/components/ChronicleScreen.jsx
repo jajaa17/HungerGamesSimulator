@@ -60,6 +60,7 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
       <div className="row g-3">
         <div className="col-lg-8">
           <h3 className="section-title h6 mb-3">THE VICTORS</h3>
+          <div className="scroll-box scroll-thin pe-1">
           {history.map((h, i) => {
             const ev = events.filter(e => e.year === h.year);
             return (
@@ -76,6 +77,7 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
               </div>
             );
           })}
+          </div>
         </div>
         <div className="col-lg-4">
           <div className="capitol-panel p-3">

@@ -4,6 +4,7 @@ import { DISTRICTS, ARCHETYPE_LIST, GENDERS, CAREER_DISTRICTS } from '../data/di
 import { randomName, randomPortrait } from '../data/names.js';
 import { ARENAS } from '../engine/hazards.js';
 import { Portrait, Seal } from './common.jsx';
+import HScroll from './HScroll.jsx';
 
 const ROMAN = { '50th': 'L', '74th': 'LXXIV', '75th': 'LXXV', custom: '✦' };
 const INTENSITIES = [['off', 'Off'], ['low', 'Low'], ['standard', 'Standard'], ['brutal', 'Brutal']];
@@ -16,6 +17,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   const [settings, setSettings] = useState(() => initial?.settings || presetSettings(PRESETS['74th']));
   const [fated, setFated] = useState(() => (Array.isArray(initial?.fated) ? initial.fated : []));
   const [filter, setFilter] = useState('');
+  const [moreOpen, setMoreOpen] = useState(() => window.innerWidth >= 992);
   const fileRef = useRef(null);
 
   function presetSettings(p) {
@@ -96,6 +98,8 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
         <div className="col-lg-4">
           <div className="capitol-panel p-3 mb-3">
             <div className="panel-title mb-3">Gamemaker Console</div>
+            <details className="console-more" open={moreOpen} onToggle={e => setMoreOpen(e.currentTarget.open)}>
+            <summary>Arena & rules</summary>
             <label className="form-label tiny text-muted-capitol mb-1">Title</label>
             <input className="form-control mb-2" value={settings.title} onChange={e => setSettings(s => ({ ...s, title: e.target.value }))} />
             <div className="row g-2 mb-2">
@@ -130,6 +134,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
               <input className="form-check-input" type="checkbox" id="rc" checked={settings.ruleChange} onChange={e => setSettings(s => ({ ...s, ruleChange: e.target.checked }))} />
               <label className="form-check-label small" htmlFor="rc">74th-style rule change (two from one district)</label>
             </div>
+            </details>
             <label className="form-label tiny text-muted-capitol mb-1">Your role</label>
             <div className="btn-group w-100 mb-2" role="group">
               {[['observer', '👁 Watch'], ['gamemaker', '🎛 Gamemaker'], ['president', '🌹 President']].map(([k, l]) => (
@@ -160,7 +165,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
             <button className="btn btn-gold w-100 py-2" disabled={!canStart} onClick={start}>Begin the Reaping →</button>
           </div>
 
-          <div className="capitol-panel p-3">
+          <div className="capitol-panel p-3 d-none d-lg-block">
             <div className="panel-title mb-2">Roster tools</div>
             <div className="d-grid gap-2">
               <button className="btn btn-outline-gold btn-sm" onClick={randomizeAll}>🎲 Randomize names &amp; portraits</button>
@@ -184,25 +189,39 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
         </div>
 
         <div className="col-lg-8">
+          <div className="hscroll d-lg-none mb-2">
+            <button className="btn btn-outline-gold btn-sm" onClick={randomizeAll}>🎲 Randomize all</button>
+            <button className="btn btn-outline-gold btn-sm" onClick={randomizeNames}>🎲 Names</button>
+            <button className="btn btn-outline-gold btn-sm" onClick={randomizePortraits}>🎲 Portraits</button>
+            <button className="btn btn-outline-gold btn-sm" onClick={saveLocal}>💾 Save</button>
+            <button className="btn btn-outline-gold btn-sm" onClick={loadLocal}>📂 Load</button>
+            <button className="btn btn-outline-gold btn-sm" onClick={exportJson}>⬇ Export</button>
+            <button className="btn btn-outline-gold btn-sm" onClick={() => fileRef.current?.click()}>⬆ Import</button>
+          </div>
           <div className="d-flex align-items-center justify-content-between mb-2 gap-2 flex-wrap">
             <h2 className="section-title h5 mb-0">The Tributes <span className="text-muted-capitol small">({roster.length})</span></h2>
             <input className="form-control form-control-sm" style={{ maxWidth: 220 }} placeholder="Find a tribute…" value={filter} onChange={e => setFilter(e.target.value)} />
           </div>
-          {byDistrict.map(([d, list]) => (
-            <div key={d} className="district-block ps-3 mb-4" style={{ '--dc': DISTRICTS[d]?.color }}>
-              <div className="d-flex align-items-center justify-content-between mb-2">
-                <div className="district-label">DISTRICT {d} · {DISTRICTS[d]?.industry?.toUpperCase()}</div>
-                <button className="btn btn-sm btn-link text-muted-capitol tiny p-0" onClick={() => add(Number(d))}>+ add tribute</button>
+          <div className="capitol-panel px-3 py-1">
+          {byDistrict.map(([d, list]) => {
+            const shown = list.filter(([t]) => !filter || t.name.toLowerCase().includes(filter.toLowerCase()));
+            if (!shown.length && filter) return null;
+            return (
+              <div key={d} className="district-row" style={{ '--dc': DISTRICTS[d]?.color }}>
+                <div className="district-label">
+                  D{d}<span className="d-sm-block"> · {DISTRICTS[d]?.industry}</span>
+                  <button className="btn btn-sm btn-link text-muted-capitol tiny p-0 d-block" onClick={() => add(Number(d))}>+ add</button>
+                </div>
+                <HScroll hint={false}>
+                  {shown.map(([t, i]) => (
+                    <TributeEditor key={i} t={t} i={i} fated={fated.includes(i)} toggleFate={toggleFate} update={update} remove={remove} reroll={rerollOne} />
+                  ))}
+                </HScroll>
               </div>
-              <div className="row g-2">
-                {list.filter(([t]) => !filter || t.name.toLowerCase().includes(filter.toLowerCase())).map(([t, i]) => (
-                  <div className="col-md-6" key={i}>
-                    <TributeEditor t={t} i={i} fated={fated.includes(i)} toggleFate={toggleFate} update={update} remove={remove} reroll={rerollOne} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+            );
+          })}
+          </div>
+          <div className="scroll-hint mt-1">Each district scrolls sideways.</div>
         </div>
       </div>
     </div>
@@ -211,9 +230,9 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
 
 function TributeEditor({ t, i, fated, toggleFate, update, remove, reroll }) {
   return (
-    <div className={`tribute-edit ${fated ? 'fated' : ''}`}>
+    <div className={`tribute-edit compact ${fated ? 'fated' : ''}`} style={{ borderLeft: `3px solid ${DISTRICTS[t.district]?.color}` }}>
       <div className="d-flex gap-2">
-        <Portrait t={t} size={74} />
+        <Portrait t={t} size={58} />
         <div className="flex-fill min-w-0">
           <div className="d-flex gap-1 mb-1">
             <input className="form-control fw-semibold" value={t.name} onChange={e => update(i, { name: e.target.value })} aria-label="Name" />

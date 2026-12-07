@@ -34,7 +34,7 @@ for (const id of ['74th', '75th', '50th', 'custom']) {
       const eventDeaths = phases.flatMap(p => p.events.flatMap(e => e.deaths));
       assert.equal(eventDeaths.length, dead.length);
       // no tokens left unfilled
-      phases.forEach(p => p.events.forEach(e => assert.ok(!/\{[A-Z]/.test(e.text) && !/\[[^\]]*\|/.test(e.text), e.text)));
+      phases.forEach(p => p.events.forEach(e => assert.ok(!/\{[A-Z]/.test(e.text) && !/\[[^\]]*\|/.test(e.text) && !/undefined|NaN/.test(e.text), e.text)));
       const memoir = buildMemoir(g).join(' ');
       assert.ok(memoir.length > 100);
       buildRetribution(g); capitolBroadcast(g);
