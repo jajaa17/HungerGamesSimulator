@@ -15,13 +15,13 @@ export default function FocusFight({ game, view, ev, auto, onDone, onDisable }) 
   const done = n >= steps.length;
   const dead = done ? ev.deaths.filter(id => id === a.id || id === b.id) : [];
 
+  // The arena waits while a main character fights. Each beat stays up long enough to read
+  // (about a quarter-second per word, never under three seconds), and the scene only closes
+  // when the reader says so, even on auto-play. Tap the text to move on sooner.
+  const readMs = text => Math.max(3000, String(text || '').split(/\s+/).length * 260);
   useEffect(() => {
-    if (done) {
-      if (ev.deaths.length) audio.cannons(ev.deaths.length, 900);
-      if (auto) { const id = setTimeout(onDone, 3200); return () => clearTimeout(id); }
-      return;
-    }
-    const id = setTimeout(() => setN(x => x + 1), auto ? 1900 : 2600);
+    if (done) { if (ev.deaths.length) audio.cannons(ev.deaths.length, 900); return; }
+    const id = setTimeout(() => setN(x => x + 1), readMs(steps[n - 1]));
     return () => clearTimeout(id);
   }, [n, done]);
 
@@ -36,20 +36,21 @@ export default function FocusFight({ game, view, ev, auto, onDone, onDisable }) 
   return (
     <div className="focus-overlay" role="dialog" aria-label="Fight scene">
       <div className="focus-box">
-        <div className="focus-bug">● LIVE · CAPITOL TV · FEATURED FIGHT</div>
+        <div className="focus-bug">● LIVE · CAPITOL TV · FEATURED FIGHT{auto ? ' · AUTO-PLAY PAUSED' : ''}</div>
         <div className="focus-duel">
           {side(a, b)}
           <div className="focus-vs">VS</div>
           {side(b, a)}
         </div>
-        <div className="focus-text">
+        <div className="focus-text" onClick={() => !done && setN(x => x + 1)} role="button" title="Tap to continue">
           {steps.slice(0, n).map((x, i) => (
             <p key={i} className={`story-line fade-in ${i === steps.length - 1 && done ? 'focus-outcome' : ''}`}><StoryText text={presidentize(game, x)} tributes={chips} /></p>
           ))}
         </div>
         <div className="d-flex gap-2 justify-content-center flex-wrap mt-2">
-          {!done && <button className="btn btn-outline-gold btn-sm" onClick={() => setN(steps.length)}>Show the outcome</button>}
-          {done && <button className="btn btn-gold" onClick={onDone}>Back to the arena</button>}
+          {!done && <button className="btn btn-outline-gold btn-sm" onClick={() => setN(x => x + 1)}>Next ›</button>}
+          {!done && <button className="btn btn-link btn-sm text-muted-capitol" onClick={() => setN(steps.length)}>Skip to the outcome</button>}
+          {done && <button className="btn btn-gold" onClick={onDone}>{auto ? 'Back to the arena (auto-play resumes)' : 'Back to the arena'}</button>}
           <button className="btn btn-link btn-sm text-muted-capitol" onClick={onDisable}>Stop showing fight scenes</button>
         </div>
       </div>

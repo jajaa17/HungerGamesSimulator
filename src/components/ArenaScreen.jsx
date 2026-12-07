@@ -11,6 +11,8 @@ import FocusFight from './FocusFight.jsx';
 import { audio } from '../audio/audio.js';
 
 const SPEEDS = [1600, 1000, 650, 380, 160];
+// Slower speeds also wait a little longer for long cards, so there is time to read them.
+const readDelay = (ev, speed) => SPEEDS[speed] + (speed <= 2 && ev ? String(ev.text).split(/\s+/).length * (3 - speed) * 18 : 0);
 
 export default function ArenaScreen({ game, onFinish }) {
   const g = game;
@@ -71,7 +73,7 @@ export default function ArenaScreen({ game, onFinish }) {
       if (ev.spotlight && fightScenes && !ev.spotlightShown) { ev.spotlightShown = true; setFocus(ev); return; }
       if (ev.deaths.length) { audio.cannons(ev.deaths.length, 900); setFlash(f => f + 1); }
       setRevealed(r => ({ ...r, count: r.count + 1 }));
-    }, revealed.count === 0 ? 350 : SPEEDS[speed]);
+    }, revealed.count === 0 ? 350 : readDelay(current.events[revealed.count - 1], speed));
     return () => clearTimeout(id);
   }, [revealing, revealed, speed, focus, fightScenes]);
 
@@ -83,7 +85,12 @@ export default function ArenaScreen({ game, onFinish }) {
       return () => clearTimeout(id);
     }
     if (g.finished) { const id = setTimeout(onFinish, 2500); return () => clearTimeout(id); }
-    if (auto) { const id = setTimeout(advance, SPEEDS[speed] * 2 + 400); return () => clearTimeout(id); }
+    if (auto) {
+      // Give the reader time with the last card, longer if a featured fight just ended.
+      const fought = current.events.some(e => e.spotlight);
+      const id = setTimeout(advance, Math.max(SPEEDS[speed] * 2 + 400, speed <= 2 ? 2600 : 0) + (fought && speed <= 3 ? 2500 : 0));
+      return () => clearTimeout(id);
+    }
   }, [revealing, ceremony, focus, current, auto, speed, advance]);
 
   useEffect(() => { setViewPhase(null); }, [revealed.phase]);
