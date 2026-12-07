@@ -459,3 +459,8 @@ body {
 .hs-wrap, .hscroll { min-width: 0; max-width: 100%; }
 .row > * { min-width: 0; }
 html { overflow-x: hidden; }
+.header-row { flex-wrap: nowrap; }
+.header-row .capitol-brand { min-width: 0; }
+.header-row .capitol-brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-row > div { flex-shrink: 0; }
+@media (max-width: 359.98px) { .capitol-brand small { display: none; } }
