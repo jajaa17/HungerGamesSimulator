@@ -17,6 +17,7 @@ export const QUELL_TWISTS = [
   { id: 'double', title: 'Double the tributes', text: 'As in the Second Quarter Quell, each district shall send twice the usual number of tributes.', perDistrict: 4 },
   { id: 'legacy', title: 'Children of victors', text: 'As a reminder that no one is beyond the reach of the Capitol, the tributes shall be reaped from the children and kin of past victors.', perDistrict: 2, flavor: 'legacy' },
   { id: 'gauntlet', title: 'The Arena of Arenas', text: 'The arena shall be built from the deadliest arenas in the history of the Games.', perDistrict: 2, allArenas: true },
+  { id: 'single', title: 'One child from each district', text: 'As a reminder that a single child is all it takes to keep the peace, each district shall send just one tribute.', perDistrict: 1 },
   { id: 'vote', title: 'Chosen by their neighbours', text: 'Each district shall vote to choose which of its children will represent it.', perDistrict: 2, flavor: 'vote' },
 ];
 
@@ -113,7 +114,7 @@ export function randomRoster(perDistrict = 2, districts = 12) {
   const taken = new Set(); const pics = new Set(); const out = [];
   for (let d = 1; d <= districts; d++) {
     for (let i = 0; i < perDistrict; i++) {
-      const gender = i % 2 === 0 ? 'Male' : 'Female';
+      const gender = perDistrict === 1 ? (Math.random() < 0.5 ? 'Male' : 'Female') : i % 2 === 0 ? 'Male' : 'Female';
       const name = randomName(gender, d, taken); taken.add(name);
       const portrait = randomPortrait(gender, pics); pics.add(portrait);
       const career = CAREER_DISTRICTS.includes(d);
