@@ -1,26 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { Portrait, StoryText, Seal } from './common.jsx';
+import { Portrait, StoryText } from './common.jsx';
 import HScroll from './HScroll.jsx';
 import { DISTRICTS } from '../data/districts.js';
 import { presidentize } from '../engine/simulation.js';
-import { audio } from '../audio/audio.js';
+import ParadeShow from './ParadeShow.jsx';
+import ReapingStage from './ReapingStage.jsx';
+import InterviewStage from './InterviewStage.jsx';
+import { finishInterviews } from '../engine/prequel.js';
 
 export default function PrequelScreen({ game, stages, onEnterArena }) {
   const [idx, setIdx] = useState(0);
   const [shown, setShown] = useState(0);
+  const [, bump] = useState(0);
   const stage = stages[idx];
+  const custom = stage.key === 'reaping' || stage.key === 'interviews';
+  const enterArena = () => {
+    stages.forEach(s => { if (s.key === 'interviews' && !s.closed) finishInterviews(game, s); });
+    onEnterArena();
+  };
   const T = game.tributes;
 
   useEffect(() => {
     setShown(0);
-    if (stage.music === 'parade') audio.playMusic('parade', { loop: true });
-    else if (audio.musicKey === 'parade') audio.stopMusic(1500);
   }, [idx]);
-  useEffect(() => () => { if (audio.musicKey === 'parade') audio.stopMusic(800); }, []);
 
   useEffect(() => {
-    if (shown >= stage.events.length) return;
-    const delay = stage.events.length > 30 ? 160 : 420;
+    if (custom || shown >= stage.events.length) return;
+    const delay = stage.key === 'parade' ? 2600 : stage.events.length > 30 ? 160 : 420;
     const id = setTimeout(() => setShown(s => s + 1), delay);
     return () => clearTimeout(id);
   }, [shown, stage]);
@@ -42,24 +48,12 @@ export default function PrequelScreen({ game, stages, onEnterArena }) {
         <p className="font-serif fst-italic text-gold-pale fs-5 mb-0">{presidentize(game, stage.subtitle)}</p>
       </div>
 
-      {stage.key === 'parade' && (
-        <div className="parade-stage mb-4">
-          <div className="parade-crowd" />
-          {districts.map((d, i) => {
-            const fire = d === 12 && T.some(t => t.district === 12 && t.name === 'Katniss Everdeen');
-            return (
-              <div key={d} className={`chariot ${fire ? 'fire' : ''}`} style={{ '--dc': DISTRICTS[d]?.color, animationDelay: `${i * 1.1}s`, left: -140 }}>
-                <div className="horse" /><div className="horse" /><div className="car">{d}</div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {stage.key === 'parade' && <ParadeShow game={game} stage={stage} />}
 
-      {stage.key === 'interviews' && (
-        <div className="d-flex justify-content-center mb-3 opacity-50"><Seal size={70} /></div>
-      )}
+      {stage.key === 'reaping' && <ReapingStage key={idx} game={game} stage={stage} onDone={() => setIdx(idx + 1)} />}
+      {stage.key === 'interviews' && <InterviewStage game={game} stage={stage} onChange={() => bump(x => x + 1)} onDone={enterArena} />}
 
+      {!custom && <>
       <HScroll className={stage.events.length > 6 ? 'two-rows' : 'one-row'}>
         {stage.events.slice(0, shown).map((e, i) => {
           const people = e.ids.map(id => T[id]).filter(Boolean);
@@ -81,13 +75,14 @@ export default function PrequelScreen({ game, stages, onEnterArena }) {
         })}
       </HScroll>
       <div className="text-center tiny text-muted-capitol mt-1">{shown} of {stage.events.length}</div>
+      </>}
 
       <div className="d-flex justify-content-center gap-2 mt-3 flex-wrap">
-        {shown < stage.events.length && <button className="btn btn-outline-gold" onClick={() => setShown(stage.events.length)}>Show all</button>}
+        {!custom && shown < stage.events.length && <button className="btn btn-outline-gold" onClick={() => setShown(stage.events.length)}>Show all</button>}
         {idx > 0 && <button className="btn btn-outline-gold" onClick={() => setIdx(idx - 1)}>← Back</button>}
-        {!last && <button className="btn btn-gold" onClick={() => setIdx(idx + 1)}>Next: {stages[idx + 1].title.replace(' with Caesar Flickerman', '')} →</button>}
-        {last && <button className="btn btn-crimson btn-lg" onClick={onEnterArena}>Rise into the Arena</button>}
-        <button className="btn btn-link text-muted-capitol" onClick={onEnterArena}>Skip to the arena</button>
+        {!last && <button className={`btn ${custom ? 'btn-outline-gold' : 'btn-gold'}`} onClick={() => setIdx(idx + 1)}>Next: {stages[idx + 1].title.replace(' with Caesar Flickerman', '')} →</button>}
+        {last && !custom && <button className="btn btn-crimson btn-lg" onClick={enterArena}>Rise into the Arena</button>}
+        <button className="btn btn-link text-muted-capitol" onClick={enterArena}>Skip to the arena</button>
       </div>
     </div>
   );

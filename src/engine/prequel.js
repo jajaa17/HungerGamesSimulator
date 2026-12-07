@@ -7,7 +7,7 @@ import { DISTRICTS } from '../data/districts.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const tok = t => `@{${t.id}}`;
 
-export function runPrequel(g, meta = {}) {
+export function runPrequel(g, meta = {}, opts = { interactive: false }) {
   const r = g.rng;
   const T = g.tributes;
   const byDistrict = {};
@@ -53,12 +53,12 @@ export function runPrequel(g, meta = {}) {
     let costume = r.pick(DISTRICTS[d]?.costume || ['in matching costumes']);
     let reaction;
     const fire = d === 12 && list.some(t => t.name === 'Katniss Everdeen');
-    const appeal = list.reduce((n, t) => n + t.stats.charisma, 0) / list.length + r.int(-2, 3);
+    const appeal = list.reduce((n, t) => n + t.stats.charisma, 0) / list.length + r.int(-2, 3) + (g.settings.favoredDistricts?.includes(d) ? 3 : 0);
     if (fire) { costume = 'in black unitards and capes of synthetic flame: "the girl who was on fire"'; reaction = 'The Capitol went wild. Every camera stayed on District 12 until the chariots stopped.'; list.forEach(t => { t.sponsorPoints += 4; }); }
     else if (appeal >= 8) { reaction = r.pick(['The crowd screamed their names and threw roses.', 'Sponsors were already asking about them before the chariot stopped.']); list.forEach(t => { t.sponsorPoints += 2; }); }
     else if (appeal >= 5) reaction = r.pick(['Polite applause, a few cheers.', 'The crowd liked them well enough.', 'A ripple of interest from the stands.']);
     else reaction = r.pick(['The cameras barely lingered.', 'Somebody in the crowd laughed.', 'The applause died before they passed the halfway point.']);
-    ev(parade, `District ${d}: ${names} rolled past ${costume}. ${reaction}`, list.map(t => t.id), { district: d });
+    ev(parade, `District ${d}: ${names} rolled past ${costume}. ${reaction}`, list.map(t => t.id), { district: d, costume, fire });
   });
   ev(parade, 'President Snow rose from the balcony of the City Circle and welcomed the tributes. "Happy Hunger Games." His eyes lingered on a few of them a moment too long.', []);
   stages.push(parade);
@@ -161,37 +161,108 @@ export function runPrequel(g, meta = {}) {
   stages.push(scores);
 
   // ---------------- Interviews ----------------
-  const interviews = { key: 'interviews', title: 'The Interviews with Caesar Flickerman', subtitle: 'Three minutes each in front of all of Panem.', events: [] };
-  const peeta = find('Peeta Mellark'); const katniss = find('Katniss Everdeen');
-  T.forEach(t => {
-    const c = t.stats.charisma;
-    let line;
-    if (t === peeta && katniss && !meta.victorsReaped) { line = 'Caesar asked {A} if there was a special girl back home. {A} hesitated, then admitted it: he\'d had a crush on Katniss Everdeen his whole life. And she came here with him.'; t.sponsorPoints += 4; katniss.sponsorPoints += 4; }
-    else if (t === peeta && meta.victorsReaped) { line = '{A} told Caesar that he and Katniss were already married in secret, and that there was a baby. The audience erupted against the Capitol itself. The broadcast cut away.'; t.defiance += 1; t.sponsorPoints += 5; }
-    else if (t.name === 'Johanna Mason' && meta.victorsReaped) { line = '{A} cursed the Capitol, the Gamemakers and everyone who had anything to do with the Quell, live on air.'; t.defiance += 1; }
-    else if (meta.victorsReaped && r.chance(0.3)) { line = r.pick(['{A} asked Caesar, live on air, whether the President could not simply change the rules. The crowd murmured.', 'All the victors held hands on stage. The cameras cut away too late.']); t.defiance += 1; }
-    else if (!meta.victorsReaped && r.chance(0.04)) { line = '{A} looked past Caesar into the camera and said "I won\'t be their piece." Caesar laughed it off. Somebody in the Capitol did not.'; t.defiance += 1; }
-    else {
-      const angle = t.career ? r.pick(['cocky', 'sinister', 'sexy']) : c >= 8 ? r.pick(['charming', 'witty']) : t.archetype === 'Shadow' ? 'mysterious' : c <= 4 ? 'sullen' : r.pick(['humble', 'sweet', 'fierce']);
-      line = {
-        cocky: '{A} played it cocky: {A.he} told Caesar {A.he}\'d be home within a week.',
-        sinister: '{A} gave every answer with a cold smile. The audience shivered and loved it.',
-        sexy: '{A} flirted shamelessly with Caesar and the crowd.',
-        charming: '{A} had the audience laughing within thirty seconds. Caesar didn\'t want to let {A.him} go.',
-        witty: '{A} traded jokes with Caesar like an old friend.',
-        mysterious: '{A} gave one-word answers and let the silence do the work.',
-        sullen: '{A} barely spoke. Caesar filled the silence as kindly as he could.',
-        humble: '{A} talked about {A.his} family, and the Capitol, for a moment, saw a person.',
-        sweet: '{A} twirled in {A.his} interview outfit and the crowd melted.',
-        fierce: '{A} told Caesar {A.he} wasn\'t afraid of anyone in that arena. Some of them believed {A.him}.',
-      }[angle];
-      t.sponsorPoints += c >= 8 ? 3 : c >= 6 ? 1 : 0;
-    }
-    ev(interviews, fill(line, { A: t }, r), [t.id]);
-  });
-  const defiant = T.filter(t => t.defiance > 0);
-  if (defiant.length) ev(interviews, `In his rose garden, President Snow made a note of ${defiant.map(tok).join(', ')}.`, defiant.map(t => t.id), { tag: 'defiance' });
+  // Resolved one at a time on screen (the player can coach each tribute), or all at
+  // once when the prequel is skipped or simulated.
+  const interviews = { key: 'interviews', title: 'The Interviews with Caesar Flickerman', subtitle: 'Three minutes each in front of all of Panem. The crowd decides who gets sponsors.', events: [], interactive: true, order: T.map(t => t.id) };
+  g.interviewMeta = meta;
   stages.push(interviews);
-
+  if (!opts.interactive) finishInterviews(g, interviews);
   return stages;
+}
+
+// ---------------- Interview engine ----------------
+export const ANGLES = {
+  auto: { label: 'Let the mentor decide' },
+  charming: { label: 'Charming', fit: ['Charmer'], line: ['{A} had the audience laughing within thirty seconds. Caesar didn\'t want to let {A.him} go.', '{A} complimented Caesar\'s suit, the crowd\'s outfits, the Capitol itself, and somehow meant every word.'] },
+  witty: { label: 'Witty', fit: ['Strategist', 'Charmer'], line: ['{A} traded jokes with Caesar like an old friend.', '{A} answered every question with a sharper one. Caesar loved it.'] },
+  humble: { label: 'Humble', fit: ['Forager', 'Medic'], line: ['{A} talked about {A.his} family, and the Capitol, for a moment, saw a person.', '{A} thanked the Capitol for "the honour" in a voice so small the microphones barely caught it.'] },
+  sweet: { label: 'Sweet & innocent', fit: ['Shadow', 'Forager'], line: ['{A} twirled in {A.his} interview outfit and the crowd melted.', '{A} confessed {A.he} had never seen so many lights. The audience cooed.'] },
+  fierce: { label: 'Fierce', fit: ['Fighter', 'Hunter'], line: ['{A} told Caesar {A.he} wasn\'t afraid of anyone in that arena. Some of them believed {A.him}.', '{A} stared down the camera: "Tell the Careers I\'m coming."'] },
+  cocky: { label: 'Cocky', fit: ['Fighter'], line: ['{A} played it cocky: {A.he} told Caesar {A.he}\'d be home within a week.', '{A} put {A.his} feet up on Caesar\'s chair and asked whether the crown came in {A.his} size.'] },
+  sinister: { label: 'Sinister', fit: ['Fighter', 'Trapper'], line: ['{A} gave every answer with a cold smile. The audience shivered and loved it.', '{A} described, in loving detail, how {A.he} would set {A.his} first trap.'] },
+  flirt: { label: 'Flirtatious', fit: ['Charmer'], line: ['{A} flirted shamelessly with Caesar and the crowd.', '{A} blew a kiss to the front row, and three people fainted.'] },
+  badboy: { label: 'Bad boy / bad girl', fit: ['Fighter', 'Strategist'], line: ['{A} slouched in the chair, rolled {A.his} eyes at every question and dared the Capitol not to like {A.him}. It worked.', '{A} told Caesar {A.he} had been in trouble with the Peacekeepers since {A.he} could walk. The crowd ate it up.'] },
+  mysterious: { label: 'Mysterious', fit: ['Shadow', 'Strategist'], line: ['{A} gave one-word answers and let the silence do the work.', '{A} smiled at a private joke and refused to share it. The Capitol was desperate to know.'] },
+  sullen: { label: 'Sullen', fit: [], line: ['{A} barely spoke. Caesar filled the silence as kindly as he could.', '{A} stared at the floor for three minutes. Caesar\'s laugh rang very hollow.'] },
+  lovers: { label: 'Star-crossed lover', fit: ['Charmer'], line: ['{A} confessed, red-faced, that {A.he} was in love with {B}, and {B} had come here with {A.him}. The Capitol screamed.'] },
+  defiant: { label: 'Defy the Capitol', fit: [], line: ['{A} looked past Caesar into the camera and said "I won\'t be your piece." Caesar laughed it off. Somebody in the Capitol did not.', '{A} asked Caesar, live on air, how many children the Capitol planned to kill this year. The broadcast cut to an advertisement.'] },
+};
+export const COACHES = {
+  none: { label: 'No coaching', bonus: 0 },
+  effie: { label: 'Etiquette & manners (Effie)', bonus: 6, line: 'Hours of etiquette lessons had paid off: {A} sat like a Capitol lady.' },
+  mentor: { label: 'Be likeable (mentor)', bonus: 8, line: 'Back in the penthouse, {A}\'s mentor had said: "Pick one thing about yourself and sell it."' },
+  stylist: { label: 'Show-stopping outfit (stylist)', bonus: 10, line: 'Then {A} stood and spun, and {A.his} stylist\'s gown caught fire with jewel-light.' },
+};
+
+export function defaultAngle(g, t) {
+  const r = g.rng;
+  const meta = g.interviewMeta || {};
+  if (t.name === 'Peeta Mellark' && g.tributes.some(x => x.name === 'Katniss Everdeen')) return 'lovers';
+  if (t.name === 'Johanna Mason' && meta.victorsReaped) return 'defiant';
+  if (t.name === 'Haymitch Abernathy' && !meta.victorsReaped) return 'badboy';
+  const c = t.stats.charisma;
+  if (t.career) return r.pick(['cocky', 'sinister', 'flirt', 'fierce']);
+  if (c >= 8) return r.pick(['charming', 'witty', 'flirt']);
+  if (t.archetype === 'Shadow') return 'mysterious';
+  if (c <= 4) return r.pick(['sullen', 'humble']);
+  return r.pick(['humble', 'sweet', 'fierce', 'witty']);
+}
+
+// One interview. Returns the narration and the crowd's verdict; applies sponsor effects.
+export function resolveInterview(g, t, angleKey = 'auto', coachKey = 'none') {
+  const r = g.rng;
+  const meta = g.interviewMeta || {};
+  const angle = angleKey === 'auto' || !ANGLES[angleKey] ? defaultAngle(g, t) : angleKey;
+  const A = ANGLES[angle];
+  const coach = COACHES[coachKey] || COACHES.none;
+  const partner = g.tributes.find(x => x.id !== t.id && x.district === t.district && x.name === 'Katniss Everdeen')
+    || g.tributes.find(x => x.id !== t.id && x.district === t.district);
+  let text;
+  if (t.name === 'Peeta Mellark' && angle === 'lovers' && meta.victorsReaped) text = '{A} told Caesar that he and Katniss were already married in secret, and that there was a baby. The audience erupted against the Capitol itself. The broadcast cut away.';
+  else if (t.name === 'Peeta Mellark' && angle === 'lovers') text = 'Caesar asked {A} if there was a special girl back home. {A} hesitated, then admitted it: he\'d had a crush on Katniss Everdeen his whole life. And she came here with him.';
+  else text = r.pick(A.line);
+  if (coach.line) text = fill(coach.line, { A: t }, r) + ' ' + text;
+  const favored = g.settings.favoredDistricts?.includes(t.district);
+  let score = t.stats.charisma * 6 + (A.fit?.includes(t.archetype) ? 14 : 0) + coach.bonus + (favored ? 22 : 0)
+    + t.trainingScore * 1.5 + r.int(-20, 20) + (t.career ? 6 : 0);
+  if (angle === 'sullen') score -= 22;
+  if (angle === 'lovers') score += partner ? 18 : -10;
+  if (angle === 'defiant') score += r.int(-25, 25);
+  let crowd, delta;
+  if (score >= 80) { crowd = 'roar'; delta = 5; }
+  else if (score >= 60) { crowd = 'cheer'; delta = 3; }
+  else if (score >= 40) { crowd = 'polite'; delta = 1; }
+  else { crowd = 'boo'; delta = -1; t.sanity = Math.max(0, t.sanity - 8); }
+  t.sponsorPoints = Math.max(0, t.sponsorPoints + delta);
+  if (angle === 'defiant' || (t.name === 'Peeta Mellark' && angle === 'lovers' && meta.victorsReaped)) t.defiance += 1;
+  if (angle === 'lovers' && partner) {
+    partner.sponsorPoints += 3;
+    if (!g.bonds.some(b => b.ids?.includes(t.id) && b.ids?.includes(partner.id))) g.bonds.push({ names: [t.name, partner.name], ids: [t.id, partner.id], chance: 0.6, after: 2 });
+  }
+  const reaction = {
+    roar: ['The crowd leapt to its feet, screaming {A}\'s name.', 'The roar was so loud the stage shook.', 'Sponsors were on the phones before {A} left the stage.'],
+    cheer: ['Warm cheers followed {A} off the stage.', 'The audience clapped and whistled.', 'Caesar kissed {A}\'s hand. The crowd approved.'],
+    polite: ['Polite applause.', 'A few cheers, a few yawns.', 'The crowd was already looking at the next tribute.'],
+    boo: ['Scattered boos rolled down from the balconies.', 'Someone threw a flower, stem first, at {A}.', 'The crowd booed, and the cameras made sure District {A.d} saw it.'],
+  }[crowd];
+  const full = fill(text, { A: t, B: partner }, r) + ' ' + fill(r.pick(reaction), { A: t }, r);
+  return { id: t.id, angle, angleLabel: ANGLES[angle].label, coach: coachKey, crowd, delta, score: Math.max(0, Math.min(100, Math.round(score))), text: full, favored };
+}
+
+export function finishInterviews(g, stage, choices = {}) {
+  const done = new Set(stage.events.filter(e => e.interview).map(e => e.ids[0]));
+  stage.order.forEach(id => {
+    if (done.has(id)) return;
+    const c = choices[id] || {};
+    const res = resolveInterview(g, g.tributes[id], c.angle || 'auto', c.coach || 'none');
+    stage.events.push({ text: res.text, ids: [id], interview: res, tag: res.crowd === 'boo' ? 'rivalry' : undefined });
+  });
+  closeInterviews(g, stage);
+}
+
+export function closeInterviews(g, stage) {
+  if (stage.closed) return;
+  stage.closed = true;
+  const defiant = g.tributes.filter(t => t.defiance > 0);
+  if (defiant.length) stage.events.push({ text: `In his rose garden, President Snow made a note of ${defiant.map(tok).join(', ')}.`, ids: defiant.map(t => t.id), tag: 'defiance' });
 }
