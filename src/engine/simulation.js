@@ -29,6 +29,7 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
     favoredDistricts: options.favoredDistricts || [],
     headGamemaker: options.headGamemaker || '',
     victorCount: options.victorCount === 2 ? 2 : 1,
+    plotArmour: !!options.plotArmour,
   };
   const tributes = roster.map((r, i) => {
     const base = ARCHETYPES[r.archetype]?.stats || ARCHETYPES.Forager.stats;
@@ -99,7 +100,10 @@ const alliesOf = (g, t) => (t.alliance == null ? [] :
 const isAlly = (a, b) => a.alliance != null && a.alliance === b.alliance;
 // How many tributes the Games end with: one Victor, or two when the player asked for two.
 const floorOf = g => (g.settings.victorCount === 2 ? 2 : 1);
-const fated = (g, t) => g.settings.fatedVictors.includes(t.id) || !!g.destined?.includes(t.id) || !!g.control?.protectedNow?.has(t.id);
+const fated = (g, t) => g.settings.fatedVictors.includes(t.id) || !!g.destined?.includes(t.id) || !!g.control?.protectedNow?.has(t.id) || armoured(g, t);
+// Plot armour: main characters can't die while anyone else is left. Then they face each other.
+const armoured = (g, t) => !!g.settings.plotArmour && g.settings.mainCharacters.includes(t.id)
+  && g.tributes.some(o => o.alive && !g.settings.mainCharacters.includes(o.id));
 const hasStatus = (t, s) => t.status.includes(s);
 const addStatus = (t, s) => { if (!t.status.includes(s)) t.status.push(s); };
 const dropStatus = (t, s) => { t.status = t.status.filter(x => x !== s); };

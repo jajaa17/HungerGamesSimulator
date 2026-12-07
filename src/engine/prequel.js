@@ -104,7 +104,8 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
     ]);
     t.stats[advice[1]] = clamp(t.stats[advice[1]] + 1, 1, 10);
     const who = mentor ? `${mentor}` : (meta.victorsReaped ? 'a fellow victor' : r.pick([`District ${d}'s last living victor`, 'their mentor, half-drunk but sharp', 'a mentor who had buried every tribute for ten years']));
-    const tail = mentor === 'Haymitch Abernathy' ? ' Then he poured himself another drink.' : '';
+    const tail = (mentor === 'Haymitch Abernathy' ? ' Then he poured himself another drink.' : '')
+      + (meta.borrowedMentors?.[d] && mentors.length ? ` (${meta.borrowedMentors[d]})` : '');
     ev(training, fill('{A} sat across from {who}, who gave one piece of advice: "{adv}"{tail}', { A: t, who, adv: advice[0], tail }, r), [t.id], { district: d });
   });
   // Bonding with district partners

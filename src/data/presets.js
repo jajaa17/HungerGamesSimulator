@@ -155,7 +155,8 @@ export const PRESETS = {
     tributes: P50,
     bonds: [{ names: ['Haymitch Abernathy', 'Maysilee Donner'], chance: 0.6, after: 2 }],
     escort: 'Drusilla Sickle',
-    mentors: { 2: ['Brutus', 'Lyme'], 3: ['Beetee', 'Wiress'], 4: ['Mags'], 8: ['Woof'], 11: ['Seeder', 'Chaff'] },
+    // Sunrise on the Reaping: District 12 has no living victors, so Mags and Wiress mentor its four tributes.
+    mentors: { 3: ['Beetee'], 12: ['Mags', 'Wiress'] }, borrowedMentors: { 12: 'District 12 had no living victors, so Mags of District 4 and Wiress of District 3 were sent to mentor its tributes.' },
     careerDistricts: [1, 2, 4, 5],
   },
   custom: {
