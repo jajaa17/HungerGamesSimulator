@@ -8,8 +8,9 @@ import ReapingStage from './ReapingStage.jsx';
 import InterviewStage from './InterviewStage.jsx';
 import { finishInterviews } from '../engine/prequel.js';
 
-export default function PrequelScreen({ game, stages, onEnterArena }) {
-  const [idx, setIdx] = useState(0);
+export default function PrequelScreen({ game, stages, onEnterArena, initialIdx = 0, onStage, onSave }) {
+  const [idx, setIdx] = useState(Math.min(initialIdx, stages.length - 1));
+  useEffect(() => { onStage?.(idx); }, [idx]);
   const [shown, setShown] = useState(0);
   const [, bump] = useState(0);
   const stage = stages[idx];
@@ -83,6 +84,7 @@ export default function PrequelScreen({ game, stages, onEnterArena }) {
         {!last && <button className={`btn ${custom ? 'btn-outline-gold' : 'btn-gold'}`} onClick={() => setIdx(idx + 1)}>Next: {stages[idx + 1].title.replace(' with Caesar Flickerman', '')} →</button>}
         {last && !custom && <button className="btn btn-crimson btn-lg" onClick={enterArena}>Rise into the Arena</button>}
         <button className="btn btn-link text-muted-capitol" onClick={enterArena}>Skip to the arena</button>
+        {onSave && <button className="btn btn-link text-muted-capitol" onClick={onSave}>💾 Save</button>}
       </div>
     </div>
   );

@@ -3,6 +3,20 @@ import { FIRST_YEAR, LAST_YEAR, quellFor, skipYear, resetChronicle, yearSettings
 import { Portrait, Seal } from './common.jsx';
 import { ordinal } from '../engine/simulation.js';
 
+const ICONS = { snow: '🥀', d13: '☢', rebellion: '🕊', promise: '🤞', unrest: '🔥', news: '📰' };
+const moodOf = u => u >= 85 ? 'On the brink' : u >= 70 ? 'Boiling' : u >= 50 ? 'Restless' : u >= 30 ? 'Simmering' : 'Cowed';
+
+function UnrestMeter({ c }) {
+  const u = c.unrest ?? 25;
+  return (
+    <div className="unrest-meter mt-3" title="How close the districts are to rising">
+      <div className="d-flex justify-content-between tiny"><span className="text-muted-capitol">UNREST IN THE DISTRICTS</span><span className={u >= 70 ? 'text-crimson fw-semibold' : 'text-gold-pale'}>{moodOf(u)} · {u}</span></div>
+      <div className="unrest-bar"><div className="unrest-fill" style={{ width: `${u}%` }} /><div className="unrest-mark" style={{ left: '70%' }} /></div>
+      {c.promise && <div className="tiny text-gold-pale mt-1">🤞 {c.promise.by}'s promise to {c.promise.to} ({c.promise.year}) still hangs over Panem.</div>}
+    </div>
+  );
+}
+
 export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear }) {
   const c = chronicle;
   const [busy, setBusy] = useState(false);
@@ -53,6 +67,7 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
               <div className="font-display text-gold fs-4">{s.title}</div>
               <div className="text-muted-capitol small">{s.roster.length} tributes{s.districts === 13 ? ' from 13 districts' : ''} · {s.preset ? 'the canon cast and arena' : 'new arena and new muttations'}{s.hazardSets.length > 1 ? ` · hazards from ${s.hazardSets.filter(x => x !== 'future').join(', ')} Games too` : ''}</div>
               {quell && <div className="mt-2 font-serif fs-5 text-gold-pale"><span className="ev-badge ev-defiance me-2">Quarter Quell</span>“{quell.text}”</div>}
+              <UnrestMeter c={c} />
             </div>
             <div className="d-flex gap-2 flex-wrap">
               <button className="btn btn-gold" disabled={busy} onClick={() => onPlayYear(s)}>Cast &amp; play this year</button>
@@ -79,7 +94,7 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
                     <div className="tiny text-muted-capitol">{h.title}{h.skipped ? ' · simulated' : ''}{h.note ? ` · ${h.note}` : ''}</div>
                   </div>
                 </div>
-                {ev.map((e, k) => <div key={k} className={`mt-2 font-serif ${e.kind === 'rebellion' ? 'text-gold' : e.kind === 'd13' ? 'text-gold-pale' : 'text-crimson'}`}>{e.kind === 'snow' ? '🥀 ' : e.kind === 'd13' ? '☢ ' : '🕊 '}{e.text}</div>)}
+                {ev.map((e, k) => <div key={k} className={`mt-2 chron-ev ${e.kind}`}><span className="chron-ev-icon" aria-hidden="true">{ICONS[e.kind] || '🕊'}</span><span>{e.text}</span></div>)}
               </div>
             );
           })}
@@ -96,6 +111,9 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
               <li>The 100th Games is the Fourth Quarter Quell, with a twist drawn at random.</li>
               <li>The rebellion after the 75th failed: District 13 falls and is reaped from the 76th Games on.</li>
               <li>Presidents do not live forever.</li>
+              <li>Between Games: Victory Tours, victors' fates, new Gamemakers and news from the districts.</li>
+              <li>Unrest rises with defiant victors, two-victor endings, rescues and promises, and falls when the Careers win.</li>
+              <li>A promise like Haymitch's to Lenore Dove ("no one will be reaped again") bends the timeline toward rebellion.</li>
               <li>In some timelines, and only some, a victor becomes the Mockingjay.</li>
             </ul>
             <div className="panel-title mb-2 mt-3">The Mockingjay</div>

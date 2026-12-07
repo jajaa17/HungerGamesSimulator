@@ -9,6 +9,7 @@ import { createGame } from './engine/simulation.js';
 import { runPrequel } from './engine/prequel.js';
 import { loadChronicle, recordYear, saveChronicle } from './engine/chronicle.js';
 import { audio } from './audio/audio.js';
+import { saveGame, loadSave, saveSummary, clearSave } from './engine/save.js';
 
 export default function App() {
   const [screen, setScreen] = useState('setup');
@@ -18,6 +19,25 @@ export default function App() {
   const [chronicle, setChronicleState] = useState(() => loadChronicle());
   const [yearMode, setYearMode] = useState(null); // settings of the Chronicle year being played
   const recorded = useRef(false);
+  const [prequelIdx, setPrequelIdx] = useState(0);
+  const [saved, setSaved] = useState(() => saveSummary());
+  const [toast, setToast] = useState('');
+
+  // Save & continue. Saved automatically at every step, and by the Save button.
+  const persist = (over = {}, manual = false) => {
+    if (!game && !over.game) return;
+    const ok = saveGame({ game, stages, screen, setup, yearMode, prequelIdx, recorded: recorded.current, ...over });
+    setSaved(saveSummary());
+    if (manual) { setToast(ok ? 'Saved in this browser. Continue any time from the home screen.' : 'Could not save: this browser\'s storage is full.'); setTimeout(() => setToast(''), 3500); }
+  };
+  const resume = () => {
+    const d = loadSave();
+    if (!d) { setSaved(null); return; }
+    setGame(d.game); setStages(d.stages || []); setSetup(d.setup || null); setYearMode(d.yearMode || null);
+    setPrequelIdx(d.prequelIdx || 0); recorded.current = !!d.recorded;
+    setScreen(d.screen === 'epilogue' && !d.game.finished ? 'arena' : d.screen || 'arena');
+  };
+  useEffect(() => { if (game && ['prequel', 'arena', 'epilogue'].includes(screen)) persist(); }, [screen, prequelIdx]);
 
   const setChronicle = c => { saveChronicle(c); setChronicleState({ ...c }); };
 
@@ -42,6 +62,7 @@ export default function App() {
     });
     const st = runPrequel(g, meta, { interactive: true });
     recorded.current = false;
+    setPrequelIdx(0);
     setGame(g); setStages(st); setScreen('prequel');
   };
 
@@ -66,10 +87,26 @@ export default function App() {
     <>
       <Header onHome={home} onChronicle={() => { audio.stopMusic(400); setScreen('chronicle'); }}
         right={game && screen !== 'arena' && screen !== 'setup' ? null : null} />
+      {toast && <div className="save-toast">{toast}</div>}
+      {screen === 'setup' && saved && (
+        <div className="container-xl pt-3">
+          <div className="capitol-panel p-3 d-flex flex-wrap align-items-center justify-content-between gap-2 continue-card">
+            <div>
+              <div className="panel-title">💾 Continue your saved Games</div>
+              <div className="small">{saved.title} · {saved.screen === 'prequel' ? 'before the arena' : saved.finished ? 'finished' : `day ${saved.day}, ${saved.alive} of ${saved.total} alive`}</div>
+              <div className="tiny text-muted-capitol">Saved {new Date(saved.savedAt).toLocaleString()}</div>
+            </div>
+            <div className="d-flex gap-2">
+              <button className="btn btn-gold" onClick={resume}>Continue</button>
+              <button className="btn btn-outline-secondary btn-sm" onClick={() => { if (window.confirm('Delete this saved Games?')) { clearSave(); setSaved(null); } }}>Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
       {screen === 'setup' && <SetupScreen key="setup" initial={setup && !yearMode ? setup : null} onStart={start} />}
       {screen === 'setup-year' && <SetupScreen key={`year-${yearMode?.gameNumber}`} initial={setup} chronicleYear={yearMode?.gameNumber} onStart={start} />}
-      {screen === 'prequel' && game && <PrequelScreen game={game} stages={stages} onEnterArena={() => setScreen('arena')} />}
-      {screen === 'arena' && game && <ArenaScreen key={game.seed} game={game} onFinish={finish} />}
+      {screen === 'prequel' && game && <PrequelScreen game={game} stages={stages} initialIdx={prequelIdx} onStage={setPrequelIdx} onSave={() => persist({}, true)} onEnterArena={() => setScreen('arena')} />}
+      {screen === 'arena' && game && <ArenaScreen key={game.seed} game={game} onFinish={finish} onPhase={() => persist()} onSave={() => persist({}, true)} />}
       {screen === 'epilogue' && game && (
         <EpilogueScreen game={game} chronicle={yearMode ? chronicle : null}
           onChronicleNext={() => { setYearMode(null); setScreen('chronicle'); }}

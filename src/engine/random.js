@@ -40,5 +40,8 @@ export function makeRng(seed = Date.now()) {
     memory.set(key, used);
     return choice;
   };
+  // Saving and loading: the generator's position and its anti-repetition memory.
+  rng.getState = () => ({ s, memory: [...memory.entries()] });
+  rng.setState = st => { if (!st) return; s = st.s; memory.clear(); (st.memory || []).forEach(([k, v]) => memory.set(k, v)); };
   return rng;
 }

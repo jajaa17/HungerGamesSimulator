@@ -15,6 +15,7 @@ export function buildMemoir(g) {
   const partner = g.victors[1] != null ? T[g.victors[1]] : null;
   const n = ordinal(g.settings.gameNumber);
   const dead = T.filter(t => t.death).sort((a, b) => a.death.order - b.death.order);
+  const launched = T.filter(t => !t.death || t.death.day > 0).length;
   const name = t => (t.id === victor.id ? 'I' : t.name.replace(/ \(unnamed\)$/, ''));
   const from = t => (t.name.includes('(unnamed)') ? `the ${t.gender === 'Male' ? 'boy' : t.gender === 'Female' ? 'girl' : 'tribute'} from District ${t.district}` : `${t.name.replace(/ \(unnamed\)$/, '')} from District ${t.district}`);
   const allyIds = new Set(g.timeline.filter(e => e.text.includes(victor.name) && /alliance|Alliance/i.test(e.text)).flatMap(e => T.filter(t => e.text.includes(t.name)).map(t => t.id)));
@@ -26,8 +27,8 @@ export function buildMemoir(g) {
     `I am ${victor.name}, District ${victor.district}, victor of the ${n} Hunger Games. Every name in this account was a person. I owe them that much.`,
     `People in the Capitol ask me what it was like to win. I never answer them. This is the answer.`,
   ]) + ' ' + r.pick([
-    `${T.length} of us rose into the arena on those metal plates. ${partner ? 'Two' : 'One'} of us came home.`,
-    `There were ${T.length} of us when the gong sounded.`,
+    `${launched} of us rose into the arena on those metal plates. ${partner ? 'Two' : 'One'} of us came home.`,
+    `There were ${launched} of us when the gong sounded.`,
   ]));
 
   if (victor.trainingScore) paras.push(r.pick([
@@ -43,6 +44,12 @@ export function buildMemoir(g) {
     const sentences = [];
     const bloodbath = list.filter(t => t.death.phase === 'bloodbath');
     const rest = list.filter(t => t.death.phase !== 'bloodbath');
+    if (day === 0) {
+      sentences.push(r.pick(['Some of us never even reached the arena.', 'The Games started killing us before the gong.']));
+      list.forEach(t => sentences.push(`${cap(from(t))} ${t.death.memoir}.`));
+      paras.push(sentences.join(' '));
+      return;
+    }
     if (bloodbath.length) {
       sentences.push(r.pick([
         `The bloodbath took ${bloodbath.length}.`,

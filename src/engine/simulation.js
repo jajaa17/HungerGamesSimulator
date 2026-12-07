@@ -13,6 +13,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const INTENSITY = { off: 0, low: 0.2, standard: 0.38, brutal: 0.62 };
 // Book accuracy: in the 74th and 75th most deaths after the bloodbath are tribute against
 // tribute (the arena takes roughly a third); the 50th arena was poison from end to end.
+// Careers roam and take risks; in the 50th the arena itself picked their huge pack apart.
+const careerRisk = g => g.settings.arena === '50th' ? 0.6 : 0.35;
 const ARENA_LETHALITY = g => ({ '50th': 2.2, '75th': 1.2, '10th': 0.8 }[g.settings.arena] ?? 1);
 
 export function createGame(roster, options = {}, seed = Math.floor(Math.random() * 1e9)) {
@@ -34,6 +36,7 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
     headGamemaker: options.headGamemaker || '',
     victorCount: options.victorCount === 2 ? 2 : 1,
     plotArmour: !!options.plotArmour,
+    director: !!options.director,
   };
   const tributes = roster.map((r, i) => {
     const base = ARCHETYPES[r.archetype]?.stats || ARCHETYPES.Forager.stats;
@@ -155,9 +158,76 @@ function kill(g, phase, ev, victim, { killer = null, cause, memoir }) {
   phase.deaths.push(victim.id);
   g.pendingFallen.push(victim.id);
   // grief and fear ripple through allies
+  const mourners = alliesOf(g, victim).filter(a => a.id !== killer?.id);
   alliesOf(g, victim).forEach(a => { a.sanity = clamp(a.sanity - 20, 0, 100); if (!a.career) a.mourning = victim.id; });
+  lastMoments(g, phase, victim, mourners, killer);
   leaveAlliance(g, victim);
   return true;
+}
+
+// When an ally is there at the end: last words, a song, a promise. Canon pairs get their own.
+const CANON_GOODBYES = {
+  'Rue|Katniss Everdeen': '{B} sang to {A} until {A.he} was gone, then covered {A.him} in flowers and pressed three fingers to {B.his} lips for the cameras. District 11 sent bread.',
+  'Maysilee Donner|Haymitch Abernathy': '{B} held {A}\'s hand while the birds\' damage did its work. "Promise you\'ll get home," {A} whispered. {B} promised. The cannon fired.',
+  'Mags|Finnick Odair': '{A} kissed {B} on the cheek and walked into the fog so {B.he} could carry the others out.',
+};
+function lastMoments(g, phase, victim, mourners, killer) {
+  const r = g.rng;
+  const b = mourners.find(m => CANON_GOODBYES[`${victim.name}|${m.name}`]) || (mourners.length && r.chance(0.45) ? r.pick(mourners) : null);
+  if (!b) return;
+  const canon = CANON_GOODBYES[`${victim.name}|${b.name}`];
+  const ctx = { A: victim, B: b, d: victim.district };
+  const text = canon || r.fresh('goodbye', [
+    '{B} reached {A} in time to hold {A.his} hand. "Win," {A} said. "Win for me." {B} promised.',
+    '{B} sang the only song from home {B.he} could remember while {A} slipped away.',
+    '{A} pressed {A.his} district token into {B}\'s palm and asked {B.him} to give it to {A.his} family. {B} promised {A.he} would.',
+    '{B} closed {A}\'s eyes and sat with {A.him} until the hovercraft came, and did not care who saw.',
+    '"Don\'t let them make you into one of them," {A} told {B}. Then {A.he} was gone.',
+  ]);
+  event(g, phase, 'alliance', fill(text, ctx, r), { ids: [victim.id, b.id], goodbye: true });
+  if (/promise/i.test(text)) { b.promises = [...(b.promises || []), victim.name]; }
+  g.timeline.push({ day: g.day, text: `${b.name} was with ${victim.name} at the end${/promise/i.test(text) ? ' and made a promise' : ''}` });
+}
+
+// An ally steps in at the last second: pulls them clear, kills the attacker, or takes the blow.
+const CANON_RESCUES = {
+  'Haymitch Abernathy|Maysilee Donner': '{C} put a poisoned dart into {A}\'s neck before {A.he} could finish {B}. "You owe me," {C} said, and kept walking.',
+  'Katniss Everdeen|Rue': '{C} pointed silently at the tracker jacker nest above {B}\'s head. {B} understood, and the nest came down on {A} instead.',
+  'Peeta Mellark|Katniss Everdeen': '{C} put an arrow through {A}\'s hand before {A.he} could finish {B}.',
+  'Katniss Everdeen|Peeta Mellark': '{C} threw {C.self} between them and took the blade meant for {B}, and kept fighting.',
+};
+function tryRescue(g, phase, ev, a, b) {
+  const r = g.rng;
+  const helpers = alliesOf(g, b).filter(c => c.id !== a.id && c.health > 25);
+  if (!helpers.length) return null;
+  const canonC = helpers.find(c => CANON_RESCUES[`${b.name}|${c.name}`]);
+  const close = c => c.district === b.district || (g.bonds || []).some(x => x.ids?.includes(b.id) && x.ids?.includes(c.id));
+  const c = canonC || helpers.find(close) || r.pick(helpers);
+  // The Career pack doesn't risk itself for anyone.
+  const chance = canonC ? 0.75 : (b.career && c.career) ? 0.04 : close(c) ? 0.4 : 0.22;
+  if (!r.chance(chance)) return null;
+  const ctx = { A: a, B: b, C: c };
+  const add = s => { ev.text += ' ' + fill(s, ctx, r); };
+  ev.ids = [...new Set([...(ev.ids || []), c.id])];
+  g.timeline.push({ day: g.day, text: `${c.name} saved ${b.name}` });
+  b.savedBy = [...(b.savedBy || []), c.id];
+  const canon = CANON_RESCUES[`${b.name}|${c.name}`];
+  const roll = r.next();
+  if (canon || roll < 0.55) {
+    add(canon || r.fresh('rescue', ['{C} came out of nowhere and slammed into {A}, and {B} scrambled free.', '{C} hurled a rock that caught {A} in the temple. {B} got away.', 'Just as {A} raised {A.his} weapon, {C} dragged {B} out of reach and they ran.']));
+    hurt(a, r.int(10, 25), c);
+    return 'rescued';
+  }
+  if (roll < 0.8 && c.stats.combat + (c.weapon ? 2 : 0) >= a.stats.combat - 1 && !fated(g, a)) {
+    add(r.pick(['{C} reached them first. {A} never saw {C.him} coming.', '{C} didn\'t hesitate: {A} went down before {A.he} could touch {B}.']));
+    kill(g, phase, ev, a, { killer: c, cause: `killed by ${c.name}`, memoir: 'killed protecting their ally' });
+    return 'rescued';
+  }
+  if (roll < 0.9 || fated(g, c) || alive(g).length <= floorOf(g)) { add(r.pick(['{C} pulled {B} clear at the last second, and they ran.', '{C} shoved {B} down a slope and leapt after {B.him}. {A} lost them in the trees.'])); hurt(c, r.int(5, 15), a); return 'rescued'; }
+  add(r.pick(['{C} threw {C.self} in front of {B} and took the blow meant for {B.him}.', '{C} shouted {A}\'s name, drew {A.him} away from {B}, and did not outrun {A.him}.']));
+  kill(g, phase, ev, c, { killer: a, cause: `killed by ${a.name}`, memoir: 'killed saving their ally' });
+  c.death.sacrifice = b.id;
+  return 'rescued';
 }
 
 function hurt(t, amount, by = null) {
@@ -202,7 +272,7 @@ function duelCore(g, phase, ev, a, b, opts = {}) {
   const helpers = (opts.helpers || []).filter(h => h.alive);
   const endgame = alive(g).length <= 4;
   const swing = endgame ? 10 : 7;
-  const pa = a.stats.combat * (a.career && endgame ? 0.85 : 1) + wPow(a) + a.health / 30 + r.int(0, swing) + helpers.length * 1
+  const pa = a.stats.combat * (a.career && endgame ? 0.75 : 1) + wPow(a) + a.health / 30 + r.int(0, swing) + helpers.length * 0.4
     + (opts.ambush ? 3 : 0) + (a.sanity < 20 ? 1 : 0) + (opts.bloodbath && a.career ? 2 : 0) + (fated(g, a) ? 4 : 0);
   const pb = b.stats.combat + wPow(b) + b.health / 30 + r.int(0, swing) + b.stats.stealth / (endgame ? 2 : 4) + (!b.career && (b.stats.intellect >= 8 || b.stats.survival >= 8) ? 1.5 : 0)
     + (endgame && !b.career ? (b.stats.stealth + b.stats.intellect + b.stats.survival) / 6 : 0)
@@ -217,6 +287,7 @@ function duelCore(g, phase, ev, a, b, opts = {}) {
   if (!opts.silentOpen) add(r.fresh('atk-' + (a.weapon || 'none'), aw.attack));
   if (helpers.length) add(helpers.length === 1 ? fill('{C} closed in from the side.', { C: helpers[0] }, r) : 'The rest of the pack fanned out to cut off any escape.');
   const lethalLine = (diff > 2 || (diff > 0 && b.health < 35)) && alive(g).length > floorOf(g);
+  if (lethalLine && !opts.bloodbath && tryRescue(g, phase, ev, a, b)) return 'escape';
   if (lethalLine) {
     add(r.fresh('kill-' + (a.weapon || 'none'), aw.kill));
     kill(g, phase, ev, b, { killer: a, cause: `killed by ${a.name}`, memoir: r.pick(aw.memoir) });
@@ -301,6 +372,22 @@ function checkEnd(g, phase) {
     g.victors = [a.id, b.id]; g.finished = true; g.defiance = true;
     return;
   }
+  // Two allies left and only one may win: some of them refuse to play (the 74th's berries).
+  if (left.length === 2 && floorOf(g) === 1 && !g.standoffTried && isAlly(left[0], left[1]) && g.settings.fatedVictors.filter(id => left.some(t => t.id === id)).length !== 1) {
+    g.standoffTried = true;
+    const bond = left[0].district === left[1].district || (g.bonds || []).some(x => x.ids?.includes(left[0].id) && x.ids?.includes(left[1].id));
+    if (g.rng.chance(bond ? 0.45 : 0.2)) {
+      const [a, b] = left;
+      event(g, phase, 'defiance', fill(g.rng.pick([
+        'Only {A} and {B} were left. They would not fight. {A} held out a handful of poisonous berries and {B} took half. "On three." The trumpets cut them off: "Stop! Ladies and gentlemen, I present the victors of the {n} Hunger Games!"',
+        '{A} and {B} stood back to back and dropped their weapons in front of every camera in the arena. The Gamemakers waited a full day for one of them to break. Neither did. In the end the trumpets sounded for both.',
+      ]), { A: a, B: b, n: ordinal(g.settings.gameNumber) }, g.rng), { ids: [a.id, b.id] });
+      [a, b].forEach(t => { t.defiance += 2; t.defianceActs.push('forced the Gamemakers to crown two victors'); });
+      g.timeline.push({ day: g.day, text: `${a.name} and ${b.name} refused to kill each other and forced the Gamemakers to crown two victors` });
+      g.victors = [a.id, b.id]; g.finished = true; g.defiance = true;
+      return;
+    }
+  }
   if (left.length <= 1) {
     g.finished = true;
     g.victors = left.map(t => t.id);
@@ -343,6 +430,21 @@ function runBloodbath(g, phase) {
     'The plates rose into the light. Sixty seconds. The Cornucopia gleamed at the centre, spilling weapons and packs across the grass. The gong sounded.',
     'Sixty seconds on the metal plates. Then the gong, and the Games began.',
   ]));
+  // Very rarely a tribute steps off the plate before the gong, and the mines do the rest.
+  const jumpers = alive(g).filter(t => !t.career && !fated(g, t) && !(g.settings.mainCharacters || []).includes(t.id) && t.name !== 'Katniss Everdeen');
+  if (jumpers.length && alive(g).length > floorOf(g) + 2 && (g.forcePlateMine || r.chance(0.035))) {
+    const t = r.weighted(jumpers.map(x => [x, 1 + (100 - x.sanity) / 25 + (x.bodyDouble ? 2 : 0)]));
+    const at = r.int(12, 48); // seconds left on the clock
+    const ev = event(g, phase, 'bloodbath', fill(r.pick([
+      'With {s} seconds still on the clock, {A} stepped off {A.his} plate. Nobody ever knew if it was panic or a choice. The land mines answered before {A.he} took a second step.',
+      '{A} had been staring at the Cornucopia too hard. At {s} seconds {A.he} leaned, slipped, and set one foot on the grass. The mine took {A.him} and threw earth over the tributes on either side.',
+      '{A} heard the count reach {s} and simply could not stand there any longer. The explosion rocked the whole circle of plates. Everyone else stayed very, very still.',
+    ]), { A: t, s: at }, r), { ids: [t.id] });
+    if (kill(g, phase, ev, t, { cause: 'stepped off the launch plate before the gong and hit a land mine', memoir: 'stepped off the plate too early' })) {
+      phase.plateMine = { id: t.id, at };
+      g.timeline.push({ day: 1, text: `${t.name} stepped off the plate early and was killed by a land mine` });
+    } else phase.events = phase.events.filter(e => e !== ev);
+  }
   const field = r.shuffle(alive(g));
   const runners = [], edge = [], fleers = [];
   field.forEach(t => {
@@ -485,6 +587,15 @@ function runDayNight(g, phase, night) {
 
   const processed = new Set();
 
+  // 2a. Director's cut: the player marked tributes to die in this phase.
+  (g.doomed || []).splice(0).forEach(id => {
+    const t = byId(g, id);
+    if (!t?.alive || alive(g).length <= floorOf(g)) return;
+    if (g.settings.fatedVictors.includes(t.id)) return;
+    processed.add(t.id);
+    doomDeath(g, phase, t, processed);
+  });
+
   // 2b. Orders from the Control Room (player as Gamemaker or President)
   applyOrders(g, phase, {
     processed, isAlly,
@@ -591,6 +702,27 @@ function runFeast(g, phase, processed) {
       event(g, phase, 'feast', fill(r.pick(['{A} snatched the pack marked {A.d} and escaped. Inside was exactly what {A.he} needed.', '{A} made it to the table and back, clutching {A.his} district\'s pack.']), { A: t }, r), { ids: [t.id] });
     }
   });
+}
+
+// A death the player wrote in. It still has to make sense: another tribute finds them,
+// or the arena does.
+function doomDeath(g, phase, t, processed) {
+  const r = g.rng;
+  const killers = alive(g).filter(o => o.id !== t.id && !isAlly(o, t));
+  if (killers.length && r.chance(0.55)) {
+    const k = r.weighted(killers.map(o => [o, (o.career ? 3 : 1) + o.stats.combat / 3]));
+    processed.add(k.id);
+    const w = WEAPONS[k.weapon || 'none'];
+    const ctx = { A: k, B: t, loc: loc(g) };
+    const ev = event(g, phase, 'combat', fill(r.pick(['{A} found {B} alone at {loc}.', '{B} never heard {A} coming.', '{B} had nowhere left to run, and {A} knew it.']), ctx, r), { ids: [k.id, t.id] });
+    ev.text += ' ' + fill(r.fresh('kill-' + (k.weapon || 'none'), w.kill), ctx, r);
+    kill(g, phase, ev, t, { killer: k, cause: `killed by ${k.name}`, memoir: r.pick(w.memoir) });
+    return ev;
+  }
+  const m = r.pick(MISHAPS);
+  const ev = event(g, phase, 'hazard', fill(r.pick(m.death), { A: t, loc: loc(g), d: DISTRICTS[t.district]?.industry?.toLowerCase() }, r), { ids: [t.id] });
+  kill(g, phase, ev, t, { cause: m.cause, memoir: m.memoir });
+  return ev;
 }
 
 // The arena kills too: poison, falls, rivers, fever, cold.
@@ -711,6 +843,8 @@ function checkBetrayals(g, phase, processed) {
     const outsiders = left.filter(t => t.alliance !== a.id).length;
     let p = 0;
     if (a.career) p = outsiders <= 2 ? 0.75 : outsiders <= 5 ? 0.4 : outsiders <= 9 ? 0.12 : 0.03;
+    // A huge pack (the 50th's sixteen Careers) can't hold together for long.
+    if (a.career && members.length > 5) p += Math.min(0.3, 0.05 * (members.length - 5));
     else p = outsiders <= 1 ? 0.6 : outsiders <= 3 ? 0.12 : 0.02;
     const desperate = members.some(t => t.hunger > 70 && t.sanity < 40);
     if (desperate) p += 0.15;
@@ -778,7 +912,7 @@ function act(g, phase, t, night, processed, quiet) {
   const ctx = { A: t, loc: loc(g), d: DISTRICTS[t.district]?.industry?.toLowerCase() };
 
   // Weights
-  const aggression = (t.career ? 2.9 : 0.6) + t.stats.combat * 0.25 + (t.sanity < 25 ? 1.5 : 0) + (left <= 4 ? 2 : 0) + (night ? -0.8 : 0) + (t.weapon ? 0.6 : -0.6) + (t.health < 40 ? -2 : 0);
+  const aggression = (t.career ? 2.2 : 0.6) + t.stats.combat * 0.25 + (t.sanity < 25 ? 1.5 : 0) + (left <= 4 ? 2 : 0) + (night ? -0.8 : 0) + (t.weapon ? 0.6 : -0.6) + (t.health < 40 ? -2 : 0);
   const options = [
     ['hunt', others.length && g.huntBudget > 0 ? Math.max(0.1, aggression) : 0],
     ['food', t.hunger > 40 ? 1 + t.hunger / 25 : 0.3],
@@ -791,8 +925,8 @@ function act(g, phase, t, night, processed, quiet) {
     ['mind', t.sanity < 45 ? 1.4 : 0.25],
     ['defy', t.defianceActs.length < 2 ? 0.06 + (t.sanity < 50 ? 0.1 : 0) + (t.mourning ? 0.9 : 0) + (left <= 3 ? 0.25 : 0) + (g.settings.arena === '50th' && left <= 3 ? 0.4 : 0) : 0],
     ['sabotage', !t.sabotaged && (t.stats.intellect >= 8 || t.defiance > 0 || t.weapon === 'wire') ? 0.1 + (left <= 6 ? 0.25 : 0) + (t.defiance > 0 ? 0.1 : 0) : 0],
-    ['mishap', left > 2 ? ARENA_LETHALITY(g) * (0.5 + (t.career ? 0.35 : 0)) + (t.health < 50 ? 0.25 : 0) + (t.hunger > 60 || t.thirst > 60 ? 0.3 : 0) : 0],
-    ['mutt', left > 2 && g.settings.intensity !== 'off' ? ARENA_LETHALITY(g) * (0.25 + (t.career ? 0.3 : 0)) : 0],
+    ['mishap', left > 2 ? ARENA_LETHALITY(g) * (0.5 + (t.career ? careerRisk(g) : 0)) + (t.health < 50 ? 0.25 : 0) + (t.hunger > 60 || t.thirst > 60 ? 0.3 : 0) : 0],
+    ['mutt', left > 2 && g.settings.intensity !== 'off' ? ARENA_LETHALITY(g) * (0.25 + (t.career ? careerRisk(g) - 0.05 : 0)) : 0],
     ['quiet', night ? 3 : 1.6],
   ];
   const choice = r.weighted(options);
