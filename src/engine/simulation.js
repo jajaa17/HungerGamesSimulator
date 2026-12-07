@@ -1,0 +1,934 @@
+// The simulation engine. It holds every tribute's state (health, hunger, thirst, morale,
+// weapon, supplies, alliances) and turns each phase into a list of narrated events.
+// Nothing here touches the DOM, so the engine can be tested in Node.
+import { makeRng } from './random.js';
+import { fill } from './text.js';
+import { WEAPONS, LOOT_WEAPONS, SUPPLIES } from './weapons.js';
+import { HAZARDS, ARENAS } from './hazards.js';
+import { ARCHETYPES, DISTRICTS, CAREER_DISTRICTS } from '../data/districts.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const INTENSITY = { off: 0, low: 0.18, standard: 0.35, brutal: 0.6 };
+
+export function createGame(roster, options = {}, seed = Math.floor(Math.random() * 1e9)) {
+  const rng = makeRng(seed);
+  const arena = options.arena || '74th';
+  const settings = {
+    title: options.title || 'The Hunger Games',
+    gameNumber: options.gameNumber || 74,
+    arena,
+    hazardSets: options.hazardSets?.length ? options.hazardSets : [arena],
+    intensity: options.intensity || 'standard',
+    ruleChange: !!options.ruleChange,
+    sponsors: options.sponsors !== false,
+    // Optional: up to two tributes the story bends toward. Empty = left to the odds.
+    fatedVictors: (options.fatedVictors || (options.fatedVictor != null ? [options.fatedVictor] : [])).slice(0, 2),
+    president: options.president || 'Coriolanus Snow',
+  };
+  const tributes = roster.map((r, i) => {
+    const base = ARCHETYPES[r.archetype]?.stats || ARCHETYPES.Forager.stats;
+    const stats = { ...base, ...(r.stats || {}) };
+    if (r.career) { // Careers trained for this their whole lives.
+      stats.combat = clamp(Math.max(stats.combat, 6) + 1, 1, 10);
+      stats.survival = clamp(stats.survival + 1, 1, 10);
+    }
+    Object.keys(stats).forEach(k => { stats[k] = clamp(Math.round(stats[k]), 1, 10); });
+    return {
+      id: i, name: r.name || `Tribute ${i + 1}`, district: Number(r.district) || 1,
+      gender: r.gender || 'Nonbinary', career: !!r.career, archetype: r.archetype || 'Forager',
+      signature: r.signature || null, portrait: r.portrait || '', stats,
+      health: 100, hunger: 0, thirst: 0, sanity: 100,
+      weapon: null, weaponName: '', food: 0, water: 0, medicine: 0, gear: [],
+      alliance: null, kills: [], alive: true, status: [], sponsorPoints: r.career ? 2 : 0,
+      lastHurtBy: null, death: null, trainingScore: 0, defiance: 0, snowAttacks: 0, spared: false, defianceActs: [],
+    };
+  });
+  const game = {
+    seed, rng, settings, tributes, alliances: [], bonds: options.bonds || [],
+    day: 0, stage: 'prequel', phases: [], timeline: [], ceremonies: [],
+    pendingFallen: [], finished: false, victors: [], eventId: 0,
+    careerCamp: false, traps: [], feast: { announced: false, done: false },
+    rule: { announced: false, revoked: false }, quietPhases: 0, deathOrder: 0,
+    hazardLog: [],
+  };
+  return game;
+}
+
+// ---------- helpers ----------
+const alive = g => g.tributes.filter(t => t.alive);
+const byId = (g, id) => g.tributes[id];
+const alliesOf = (g, t) => (t.alliance == null ? [] :
+  (g.alliances.find(a => a.id === t.alliance)?.members || []).filter(id => id !== t.id).map(id => byId(g, id)).filter(x => x.alive));
+const isAlly = (a, b) => a.alliance != null && a.alliance === b.alliance;
+const fated = (g, t) => g.settings.fatedVictors.includes(t.id);
+const hasStatus = (t, s) => t.status.includes(s);
+const addStatus = (t, s) => { if (!t.status.includes(s)) t.status.push(s); };
+const dropStatus = (t, s) => { t.status = t.status.filter(x => x !== s); };
+const loc = g => g.rng.fresh('loc', ARENAS[g.settings.arena]?.locations || ARENAS['74th'].locations);
+
+function giveWeapon(t, key) {
+  if (!key || !WEAPONS[key]) return;
+  const cur = t.weapon ? WEAPONS[t.weapon].power + (t.weapon === t.signature ? 2 : 0) : -1;
+  const next = WEAPONS[key].power + (key === t.signature ? 2 : 0);
+  if (next >= cur) { t.weapon = key; t.weaponName = WEAPONS[key].name; }
+}
+const wPow = t => (t.weapon ? WEAPONS[t.weapon].power + (t.weapon === t.signature ? 2 : 0) : 0);
+
+export function presidentize(g, text) {
+  const name = g.settings.president;
+  if (!name || name === 'Coriolanus Snow') return text;
+  const sur = name.split(' ').slice(-1)[0];
+  return text.replace(/a man who smelled of roses and blood/g, 'a President who had learned everything from Snow')
+    .replace(/President Snow/g, `President ${sur}`).replace(/\bSnow\b/g, sur);
+}
+
+function event(g, phase, type, text, extra = {}) {
+  const ev = { id: ++g.eventId, type, text, deaths: [], ids: [], ...extra };
+  phase.events.push(ev);
+  return ev;
+}
+
+function leaveAlliance(g, t) {
+  const a = g.alliances.find(x => x.id === t.alliance);
+  if (a) a.members = a.members.filter(id => id !== t.id);
+  t.alliance = null;
+}
+
+function kill(g, phase, ev, victim, { killer = null, cause, memoir }) {
+  if (!victim.alive) return false;
+  if (alive(g).length <= 1) return false; // the Games always end with a Victor
+  if (fated(g, victim)) { victim.health = Math.max(victim.health, 8); return false; }
+  victim.alive = false; victim.health = 0;
+  victim.death = {
+    day: Math.max(1, g.day), phase: phase.kind, phaseLabel: phase.label, killer: killer?.id ?? null,
+    cause, memoir: memoir || cause, order: ++g.deathOrder, placement: alive(g).length + 1,
+  };
+  if (killer) { killer.kills.push(victim.id); killer.sponsorPoints += 2; }
+  ev.deaths.push(victim.id);
+  phase.deaths.push(victim.id);
+  g.pendingFallen.push(victim.id);
+  // grief and fear ripple through allies
+  alliesOf(g, victim).forEach(a => { a.sanity = clamp(a.sanity - 20, 0, 100); if (!a.career) a.mourning = victim.id; });
+  leaveAlliance(g, victim);
+  return true;
+}
+
+function hurt(t, amount, by = null) {
+  t.health = clamp(t.health - amount, 0, 100);
+  if (by) t.lastHurtBy = by.id;
+  if (amount >= 20) addStatus(t, 'wounded');
+}
+
+// ---------- combat ----------
+// Returns the outcome; narration is appended to ev.
+function duel(g, phase, ev, a, b, opts = {}) {
+  const r = g.rng;
+  const helpers = (opts.helpers || []).filter(h => h.alive);
+  const endgame = alive(g).length <= 4;
+  const swing = endgame ? 10 : 7;
+  const pa = a.stats.combat * (a.career && endgame ? 0.85 : 1) + wPow(a) + a.health / 30 + r.int(0, swing) + helpers.length * 1
+    + (opts.ambush ? 3 : 0) + (a.sanity < 20 ? 1 : 0) + (opts.bloodbath && a.career ? 2 : 0) + (fated(g, a) ? 4 : 0);
+  const pb = b.stats.combat + wPow(b) + b.health / 30 + r.int(0, swing) + b.stats.stealth / (endgame ? 2 : 4) + (!b.career && (b.stats.intellect >= 8 || b.stats.survival >= 8) ? 1.5 : 0)
+    + (endgame && !b.career ? (b.stats.stealth + b.stats.intellect + b.stats.survival) / 6 : 0)
+    + alliesOf(g, b).filter(x => opts.defenders?.includes(x)).length * 1.5 + (fated(g, b) ? 4 : 0);
+  let diff = pa - pb;
+  if (fated(g, b) && diff > -1) diff = -2; // fate: the chosen one always slips away
+  if (fated(g, a) && diff < -4) diff = -3;
+  const aw = WEAPONS[a.weapon || 'none'];
+  const bw = WEAPONS[b.weapon || 'none'];
+  const ctx = { A: a, B: b, loc: phase.loc };
+  const add = s => { ev.text += (ev.text ? ' ' : '') + fill(s, ctx, r); };
+  if (!opts.silentOpen) add(r.fresh('atk-' + (a.weapon || 'none'), aw.attack));
+  if (helpers.length) add(helpers.length === 1 ? fill('{C} closed in from the side.', { C: helpers[0] }, r) : 'The rest of the pack fanned out to cut off any escape.');
+  const lethalLine = diff > 2 || (diff > 0 && b.health < 35);
+  if (lethalLine) {
+    add(r.fresh('kill-' + (a.weapon || 'none'), aw.kill));
+    kill(g, phase, ev, b, { killer: a, cause: `killed by ${a.name}`, memoir: r.pick(aw.memoir) });
+    a.sanity = clamp(a.sanity - (a.career ? 3 : 12), 0, 100);
+    if (b.weapon && r.chance(0.5)) giveWeapon(a, b.weapon);
+    a.food += Math.min(b.food, 2);
+    return 'kill';
+  }
+  if (diff > -1) {
+    add(r.fresh('wound-' + (a.weapon || 'none'), aw.wound));
+    hurt(b, r.int(22, 42), a);
+    if (b.health <= 0) {
+      add(fill('{B} collapsed and did not get up.', ctx, r));
+      kill(g, phase, ev, b, { killer: a, cause: `killed by ${a.name}`, memoir: r.pick(aw.memoir) });
+      return 'kill';
+    }
+    add(fill(r.pick(['{B} [crashed|limped|crawled] into the [undergrowth|dark|smoke] and escaped.', '{B} got away, but {B.he} was leaving a trail of blood.', '{A} let {B} go; the wound would do the work.']), ctx, r));
+    return 'wound';
+  }
+  if (diff > -5) {
+    add(fill(r.pick(['{B} saw it coming and dodged, vanishing into the [trees|rocks|tall grass].', '{B} twisted away at the last second and ran.', 'The attack missed, and {B} was gone before {A} could try again.']), ctx, r));
+    if (r.chance(0.35)) hurt(a, r.int(5, 15), b);
+    return 'escape';
+  }
+  // Upset: the target turns the fight around.
+  add(fill(r.pick(['But {B} was ready.', 'It was a mistake: {B} had been waiting for exactly this.', '{B} did not run.']), ctx, r));
+  if (diff < -7 || a.health < 35) {
+    add(fill(r.fresh('kill-' + (b.weapon || 'none'), bw.kill), { A: b, B: a, loc: phase.loc }, r));
+    kill(g, phase, ev, a, { killer: b, cause: `killed by ${b.name}`, memoir: r.pick(bw.memoir) });
+    b.sponsorPoints += 3; // underdog drama sells
+    return 'reversed';
+  }
+  add(fill(r.fresh('wound-' + (b.weapon || 'none'), bw.wound), { A: b, B: a }, r));
+  hurt(a, r.int(20, 35), b);
+  return 'repelled';
+}
+
+// ---------- phase flow ----------
+export function nextStageLabel(g) {
+  if (g.finished) return 'Finished';
+  if (g.stage === 'prequel') return 'The Bloodbath';
+  if (g.stage === 'bloodbath' || g.stage === 'night') return `Day ${g.stage === 'bloodbath' ? 1 : g.day + 1}`;
+  return `Night ${g.day}`;
+}
+
+export function runNextPhase(g) {
+  if (g.finished) return null;
+  let phase;
+  if (g.stage === 'prequel') { g.day = 1; phase = newPhase(g, 'bloodbath', 'The Bloodbath'); runBloodbath(g, phase); g.stage = 'bloodbath'; }
+  else if (g.stage === 'bloodbath') { phase = newPhase(g, 'day', 'Day 1'); runDayNight(g, phase, false); g.stage = 'day'; }
+  else if (g.stage === 'day') { phase = newPhase(g, 'night', `Night ${g.day}`); runDayNight(g, phase, true); g.stage = 'night'; }
+  else { g.day += 1; phase = newPhase(g, 'day', `Day ${g.day}`); runDayNight(g, phase, false); g.stage = 'day'; }
+  checkEnd(g, phase);
+  // End of a day/night cycle (or the end of the Games): the fallen appear in the sky.
+  if (phase.kind === 'night' || g.finished) {
+    phase.ceremony = { day: g.day, fallen: [...g.pendingFallen] };
+    g.ceremonies.push(phase.ceremony);
+    g.pendingFallen = [];
+  }
+  g.quietPhases = phase.deaths.length ? 0 : g.quietPhases + 1;
+  return phase;
+}
+
+function newPhase(g, kind, label) {
+  const p = { kind, label, day: g.day, events: [], deaths: [], loc: loc(g), aliveAtStart: alive(g).map(t => t.id) };
+  g.phases.push(p);
+  return p;
+}
+
+function checkEnd(g, phase) {
+  const left = alive(g);
+  if (g.settings.ruleChange && g.rule.announced && !g.finished && left.length === 2 && left[0].district === left[1].district && isAlly(left[0], left[1])) {
+    finishRuleChange(g, phase, left);
+    return;
+  }
+  if (left.length === 2 && g.settings.fatedVictors.length === 2 && left.every(t => fated(g, t))) {
+    const [a, b] = left;
+    if (!isAlly(a, b)) event(g, phase, 'alliance', fill('Only {A} and {B} were left. They faced each other across the clearing, and neither raised a weapon.', { A: a, B: b }, g.rng), { ids: [a.id, b.id] });
+    event(g, phase, 'gamemaker', fill('For a long moment the arena was silent. Then the trumpets: "Ladies and gentlemen, in an unprecedented decision, the Gamemakers present the victors of the {n} Hunger Games: {A} and {B}!" Somewhere in the Capitol, the President was not smiling.', { A: a, B: b, n: ordinal(g.settings.gameNumber) }, g.rng), { ids: [a.id, b.id] });
+    g.timeline.push({ day: g.day, text: `Two victors crowned: ${a.name} and ${b.name}` });
+    g.victors = [a.id, b.id]; g.finished = true; g.defiance = true;
+    return;
+  }
+  if (left.length <= 1) {
+    g.finished = true;
+    g.victors = left.map(t => t.id);
+    const ev = event(g, phase, 'gamemaker', left.length ? fill('Trumpets blared across the arena. "Ladies and gentlemen, I am pleased to present the victor of the {n} Hunger Games... {A}, District {A.d}!"', { A: left[0], n: ordinal(g.settings.gameNumber) }, g.rng) : 'No one is left alive.');
+    ev.ids = left.map(t => t.id);
+    g.timeline.push({ day: g.day, text: `Victor crowned: ${left[0]?.name}` });
+  }
+}
+
+function finishRuleChange(g, phase, [a, b]) {
+  const r = g.rng;
+  const ctx = { A: a, B: b };
+  event(g, phase, 'gamemaker', fill('Claudius Templesmith\'s voice boomed: "The earlier revision has been revoked. Only one winner may be crowned." {A} and {B} stared at each other across the clearing.', ctx, r), { ids: [a.id, b.id] });
+  g.timeline.push({ day: g.day, text: 'The Gamemakers revoked the rule change' });
+  if (r.chance(0.7)) {
+    event(g, phase, 'gamemaker', fill('{A} pulled out a handful of nightlock berries and poured half into {B}\'s palm. "Together," {A.he} whispered. "On three." The berries touched their lips. "Stop! Stop!" the announcer screamed. "Ladies and gentlemen, I present the victors of the {n} Hunger Games!"', { ...ctx, n: ordinal(g.settings.gameNumber) }, r), { ids: [a.id, b.id] });
+    g.timeline.push({ day: g.day, text: 'Nightlock gambit: two victors crowned. The Capitol will not forget it.' });
+    g.victors = [a.id, b.id];
+    g.defiance = true;
+  } else {
+    const ev = event(g, phase, 'combat', '');
+    ev.text = fill('Neither could do it, until {A} decided it had to be {B.him}. ', ctx, r);
+    kill(g, phase, ev, b, { killer: a, cause: `killed by ${a.name}`, memoir: 'killed by their own district partner after the rule was revoked' });
+    ev.text += fill('{A} didn\'t look away. The cannon fired, and the trumpets followed.', ctx, r);
+    g.victors = [a.id];
+  }
+  g.finished = true;
+}
+
+export const ordinal = n => {
+  const s = ['th', 'st', 'nd', 'rd']; const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
+
+// ---------- Bloodbath ----------
+function runBloodbath(g, phase) {
+  const r = g.rng;
+  event(g, phase, 'gamemaker', r.pick([
+    'The plates rose into the light. Sixty seconds. The Cornucopia gleamed at the centre, spilling weapons and packs across the grass. The gong sounded.',
+    'Sixty seconds on the metal plates. Then the gong, and the Games began.',
+  ]));
+  const field = r.shuffle(alive(g));
+  const runners = [], edge = [], fleers = [];
+  field.forEach(t => {
+    const rush = t.career ? 0.92 : 0.15 + t.stats.combat * 0.05 + (t.archetype === 'Fighter' ? 0.15 : 0);
+    if (r.chance(rush)) runners.push(t);
+    else if (r.chance(0.5)) edge.push(t);
+    else fleers.push(t);
+  });
+  // Weapons grabbed in the scramble
+  runners.forEach(t => {
+    const key = t.signature && r.chance(0.6) ? t.signature : r.pick(LOOT_WEAPONS);
+    giveWeapon(t, key);
+    t.food += r.int(1, 3); t.water += r.int(1, 2);
+    if (r.chance(0.3)) t.medicine += 1;
+  });
+  // Fights at the horn
+  const fights = Math.max(1, Math.round(runners.length * 0.85 + edge.length * 0.25));
+  for (let i = 0; i < fights; i++) {
+    const pool = runners.filter(t => t.alive);
+    if (pool.length < 1 || alive(g).length <= 1) break;
+    const attacker = r.weighted(pool.map(t => [t, t.stats.combat + (t.career ? 4 : 0)]));
+    const targets = [...pool, ...edge.filter(t => t.alive && r.chance(0.6))]
+      .filter(t => t.id !== attacker.id && !(attacker.career && t.career));
+    if (!targets.length) continue;
+    const target = r.pick(targets);
+    const ev = event(g, phase, 'bloodbath', '', { ids: [attacker.id, target.id] });
+    ev.text = fill(r.fresh('bb-open', [
+      '{A} reached the horn first.', 'In the chaos around the Cornucopia, {A} spotted {B}.', '{A} snatched up a {A.w} from the pile and turned.',
+      '{B} grabbed for a pack, and {A} saw the opening.', 'Steps from the mouth of the Cornucopia, {A} and {B} collided.',
+    ]), { A: attacker, B: target }, r);
+    duel(g, phase, ev, attacker, target, { bloodbath: true, silentOpen: r.chance(0.5) });
+  }
+  // Ranged picks on fleeing tributes
+  const throwers = runners.filter(t => t.alive && t.weapon && WEAPONS[t.weapon].ranged);
+  fleers.concat(edge).filter(t => t.alive).forEach(t => {
+    if (throwers.length && r.chance(0.12)) {
+      const a = r.pick(throwers);
+      if (!a.alive || alive(g).length <= 1) return;
+      const ev = event(g, phase, 'bloodbath', fill('{B} was nearly at the treeline when {A} turned.', { A: a, B: t }, r), { ids: [a.id, t.id] });
+      duel(g, phase, ev, a, t, { bloodbath: true, silentOpen: true });
+    }
+  });
+  edge.filter(t => t.alive).forEach(t => {
+    const got = r.pick(['food', 'water', 'gear', 'medicine']);
+    if (got === 'food') t.food += 2; if (got === 'water') t.water += 2; if (got === 'medicine') t.medicine += 1;
+    const item = r.pick(SUPPLIES[got]);
+    if (got === 'gear') t.gear.push(item);
+    let line = r.fresh('bb-edge', [
+      '{A} snatched {item} from the edge of the field and sprinted for cover.',
+      '{A} fought another tribute for a backpack, got it, and ran. Inside: {item}.',
+      '{A} grabbed {item} and disappeared into {loc}.',
+      '{A} hesitated a moment too long, then scooped up {item} and ran.',
+    ]);
+    if (r.chance(0.25)) { const wk = r.pick(LOOT_WEAPONS); giveWeapon(t, wk); line += ' {A.He} also came away with a {A.w}.'; }
+    event(g, phase, 'bloodbath', fill(line, { A: t, item, loc: loc(g) }, r), { ids: [t.id] });
+  });
+  const fled = fleers.filter(t => t.alive);
+  if (fled.length) {
+    const ev = event(g, phase, 'survival', '', { ids: fled.map(t => t.id) });
+    ev.text = fled.length === 1
+      ? fill(r.pick(['{A} ignored the Cornucopia entirely and ran for {loc}.', '{A} ran the moment the gong sounded, with nothing but the clothes on {A.his} back.']), { A: fled[0], loc: loc(g) }, r)
+      : `${fled.map(t => `@{${t.id}}`).join(', ')} ran from the Cornucopia empty-handed rather than face the Careers.`;
+  }
+  // Career pack
+  const careers = alive(g).filter(t => t.career);
+  if (careers.length >= 2) {
+    const a = { id: g.alliances.length, name: 'The Career Pack', career: true, members: careers.map(t => t.id) };
+    g.alliances.push(a); careers.forEach(t => { t.alliance = a.id; });
+    g.careerCamp = true;
+    event(g, phase, 'alliance', `When the dust settled, ${careers.map(t => `@{${t.id}}`).join(', ')} stood together at the Cornucopia. The Career Pack had claimed the supplies, and the arena.`, { ids: careers.map(t => t.id) });
+    g.timeline.push({ day: 1, text: `The Career Pack formed (${careers.length} tributes)` });
+  }
+  formBonds(g, phase);
+  if (phase.deaths.length) {
+    event(g, phase, 'gamemaker', `The cannons began once the bloodbath was over. ${phase.deaths.length} shot${phase.deaths.length > 1 ? 's' : ''}. ${phase.deaths.length} dead.`);
+    g.timeline.push({ day: 1, text: `Bloodbath: ${phase.deaths.length} tributes died at the Cornucopia` });
+  }
+}
+
+function formBonds(g, phase) {
+  const r = g.rng;
+  g.bonds.forEach(b => {
+    if (b.formed || (b.after || 1) > g.day) return;
+    const members = (b.ids ? b.ids.map(id => byId(g, id)) : b.names.map(n => g.tributes.find(t => t.name === n))).filter(t => t && t.alive);
+    if (members.length < 2 || !r.chance(b.chance)) return;
+    b.formed = true;
+    const careerBond = members.every(t => t.career);
+    if (careerBond) return; // the Career Pack already covers it
+    members.forEach(t => narrateLeave(g, phase, t));
+    const a = { id: g.alliances.length, name: `${members[0].name.split(' ')[0]}'s alliance`, members: members.map(t => t.id) };
+    g.alliances.push(a); members.forEach(t => { t.alliance = a.id; });
+    event(g, phase, 'alliance', fill(r.pick([
+      '{list} found each other in {loc} and agreed to stick together, for now.',
+      'A quiet signal, a nod: {list} became allies.',
+    ]), { list: members.map(t => `@{${t.id}}`).join(', '), loc: loc(g) }, r), { ids: members.map(t => t.id) });
+    g.timeline.push({ day: g.day, text: `Alliance formed: ${members.map(t => t.name).join(', ')}` });
+  });
+}
+
+// ---------- Day / Night ----------
+function runDayNight(g, phase, night) {
+  const r = g.rng;
+  const start = alive(g);
+  // 1. Needs and attrition
+  start.forEach(t => {
+    t.hunger = clamp(t.hunger + (night ? 6 : 11) - (t.stats.survival >= 8 ? 2 : 0), 0, 100);
+    t.thirst = clamp(t.thirst + (night ? 8 : 15) + (g.settings.arena === '50th' ? 4 : 0), 0, 100);
+    if (t.food > 0 && t.hunger > 35) { t.food -= 1; t.hunger = clamp(t.hunger - 35, 0, 100); }
+    if (t.water > 0 && t.thirst > 35) { t.water -= 1; t.thirst = clamp(t.thirst - 45, 0, 100); }
+    if (t.hunger > 75) t.health -= 6;
+    if (t.thirst > 80) t.health -= 12;
+    if (hasStatus(t, 'wounded')) { t.health -= hasStatus(t, 'infected') ? 10 : 4; if (r.chance(0.15)) addStatus(t, 'infected'); }
+    t.sanity = clamp(t.sanity - (t.hunger > 60 ? 4 : 1) - (t.alliance == null ? 2 : 0), 0, 100);
+    t.health = clamp(t.health, fated(g, t) ? 10 : 0, 100);
+  });
+
+  // 2. Announcements: Feast, rule change
+  const total = g.tributes.length;
+  if (!g.feast.announced && g.day >= 3 && !night && (start.length <= total * 0.55 || g.day >= 5) && start.length > 3) {
+    g.feast.announced = true; g.feast.day = g.day + 1;
+    event(g, phase, 'feast', 'Trumpets. A voice from the sky: "Tomorrow at dawn there will be a feast at the Cornucopia. Each of you needs something desperately, and we plan to be generous hosts."');
+    g.timeline.push({ day: g.day, text: 'The Gamemakers announced a Feast' });
+  }
+  if (g.settings.ruleChange && !g.rule.announced && start.length <= Math.ceil(total / 2) && !night) {
+    g.rule.announced = true;
+    event(g, phase, 'gamemaker', 'Claudius Templesmith\'s voice: "Attention tributes. A rule change: two tributes from the same district may be declared winners, if they are the last two alive."');
+    g.timeline.push({ day: g.day, text: 'Rule change: two victors from one district allowed' });
+    const pairs = {};
+    start.forEach(t => { (pairs[t.district] ||= []).push(t); });
+    Object.values(pairs).forEach(list => {
+      if (list.length === 2 && !isAlly(list[0], list[1]) && !(list[0].career && list[1].career)) {
+        list.forEach(t => narrateLeave(g, phase, t));
+        const a = { id: g.alliances.length, name: `District ${list[0].district}`, members: list.map(t => t.id) };
+        g.alliances.push(a); list.forEach(t => { t.alliance = a.id; });
+        event(g, phase, 'alliance', fill('{A} heard it and immediately went looking for {B}.', { A: list[0], B: list[1] }, r), { ids: list.map(t => t.id) });
+      }
+    });
+  }
+  formBonds(g, phase);
+
+  const processed = new Set();
+
+  // 3. Feast
+  if (g.feast.announced && !g.feast.done && g.day >= g.feast.day && !night) {
+    g.feast.done = true; runFeast(g, phase, processed);
+  }
+
+  // 4a. President Snow answers defiance
+  alive(g).filter(t => t.defiance > 0 && !t.spared && !processed.has(t.id)).forEach(t => snowsWrath(g, phase, t, night, processed));
+
+  // 4. Gamemaker hazard (more likely when the audience is bored)
+  let p = INTENSITY[g.settings.intensity] ?? 0.35;
+  if (p > 0) p += Math.min(0.35, g.quietPhases * 0.15);
+  if (r.chance(p) && alive(g).length > 2) runHazard(g, phase, night, processed);
+
+  // 5. Pack fractures and betrayals
+  checkBetrayals(g, phase, processed);
+
+  // 6. Traps catch someone
+  g.traps = g.traps.filter(tr => {
+    const owner = byId(g, tr.owner);
+    if (!r.chance(0.25)) return true;
+    const victims = alive(g).filter(t => t.id !== tr.owner && !isAlly(t, owner) && !processed.has(t.id));
+    if (!victims.length) return true;
+    const v = r.pick(victims);
+    processed.add(v.id);
+    const ev = event(g, phase, 'combat', '', { ids: [owner.id, v.id] });
+    const lethal = !fated(g, v) && r.chance(0.45 + (owner.stats.intellect - v.stats.intellect) * 0.05);
+    if (lethal) {
+      ev.text = fill(r.pick(['{B} stepped into the snare {A} had set days ago. The trap did exactly what it was built to do.', 'A deadfall built by {A} came down on {B}.', '{B} triggered {A}\'s trap: a sharpened stake swung out of the brush.']), { A: owner, B: v }, r);
+      kill(g, phase, ev, v, { killer: owner.alive ? owner : owner, cause: `caught in ${owner.name}'s trap`, memoir: 'caught in a trap' });
+    } else {
+      ev.text = fill('{B} sprang one of {A}\'s traps but tore free, badly hurt.', { A: owner, B: v }, r);
+      hurt(v, r.int(15, 35), owner);
+    }
+    return false;
+  });
+
+  // 7. Individual and pack actions
+  const quiet = [];
+  g.huntBudget = Math.max(1, Math.round(alive(g).length / (night ? 7 : 5)));
+  r.shuffle(alive(g)).forEach(t => {
+    if (!t.alive || processed.has(t.id) || g.finished || alive(g).length <= 1) return;
+    act(g, phase, t, night, processed, quiet);
+  });
+
+  // 8. Sponsors
+  if (g.settings.sponsors) alive(g).forEach(t => sponsorCheck(g, phase, t));
+
+  // 9. Wounds, starvation and dehydration claim the weak
+  alive(g).forEach(t => {
+    if (t.health > 0) return;
+    const killer = t.lastHurtBy != null ? byId(g, t.lastHurtBy) : null;
+    const cause = t.thirst > 80 ? 'dehydration' : t.hunger > 75 ? 'starvation' : 'infected wounds';
+    const ev = event(g, phase, 'survival', fill(r.pick({
+      dehydration: ['{A}\'s lips cracked, {A.his} tongue swelled, and {A.he} lay down in {loc} and did not get up.', 'Dehydration finished what the arena started. {A} died with an empty canteen in {A.his} hand.'],
+      starvation: ['{A} had not eaten in days. {A.He} fell asleep in {loc} and never woke.', 'Starvation took {A} quietly.'],
+      'infected wounds': ['{A}\'s wounds had turned black with infection. {A.He} died shivering in {loc}.', 'The wound never closed. {A} bled out slowly, alone.'],
+    }[cause]), { A: t, loc: loc(g) }, r), { ids: [t.id] });
+    if (!kill(g, phase, ev, t, { killer: cause === 'infected wounds' && killer?.alive ? killer : null, cause, memoir: cause === 'infected wounds' ? 'died of infected wounds' : `died of ${cause}` })) {
+      t.health = 5; ev.text += ' Somehow, impossibly, the cannon did not fire.';
+    }
+  });
+
+  // 10. Quiet tributes in one line
+  if (quiet.length) {
+    const ids = quiet.filter(id => byId(g, id).alive);
+    if (ids.length) event(g, phase, 'survival', r.pick([
+      `Elsewhere, ${listTokens(ids)} kept their heads down and made it through the ${night ? 'night' : 'day'}.`,
+      `${listTokens(ids)} stayed hidden, conserved their strength, and waited.`,
+      `The cameras barely found ${listTokens(ids)} this ${night ? 'night' : 'day'}. That is how you stay alive.`,
+    ]), { ids });
+  }
+}
+
+const listTokens = ids => ids.length === 1 ? `@{${ids[0]}}` : `${ids.slice(0, -1).map(id => `@{${id}}`).join(', ')} and @{${ids[ids.length - 1]}}`;
+
+function runFeast(g, phase, processed) {
+  const r = g.rng;
+  event(g, phase, 'feast', 'Dawn. A table rose from the ground beside the Cornucopia, piled with backpacks marked with district numbers.');
+  g.timeline.push({ day: g.day, text: 'The Feast at the Cornucopia' });
+  const goers = alive(g).filter(t => t.career || t.health < 60 || t.hunger > 55 || t.thirst > 55 || r.chance(0.2));
+  if (!goers.length) { event(g, phase, 'feast', 'No one came. The Gamemakers would not forgive that.'); return; }
+  r.shuffle(goers).forEach(t => {
+    if (!t.alive || processed.has(t.id) || alive(g).length <= 1) return;
+    processed.add(t.id);
+    const enemies = goers.filter(o => o.alive && o.id !== t.id && !isAlly(o, t) && !processed.has(o.id));
+    if (enemies.length && r.chance(0.55)) {
+      const o = r.pick(enemies); processed.add(o.id);
+      const ev = event(g, phase, 'feast', fill(r.pick(['{A} broke from cover and ran for the table, and {B} was already there.', '{B} grabbed a pack. {A} grabbed {B}.']), { A: t, B: o }, r), { ids: [t.id, o.id] });
+      duel(g, phase, ev, t, o, { silentOpen: true });
+    }
+    if (t.alive) {
+      t.medicine += 1; t.food += 2; t.water += 2; t.health = clamp(t.health + 25, 0, 100); dropStatus(t, 'infected');
+      event(g, phase, 'feast', fill(r.pick(['{A} snatched the pack marked {A.d} and escaped. Inside was exactly what {A.he} needed.', '{A} made it to the table and back, clutching {A.his} district\'s pack.']), { A: t }, r), { ids: [t.id] });
+    }
+  });
+}
+
+function runHazard(g, phase, night, processed) {
+  const r = g.rng;
+  const pool = HAZARDS.filter(h => g.settings.hazardSets.includes(h.games) && (!h.time || h.time === (night ? 'night' : 'day') || h.time === 'any'))
+    .filter(h => !g.hazardLog.slice(-2).includes(h.id));
+  if (!pool.length) return;
+  const h = r.pick(pool);
+  g.hazardLog.push(h.id);
+  const ev = event(g, phase, 'hazard', r.pick(h.intro), { hazard: h.name });
+  g.timeline.push({ day: g.day, text: `${phase.label}: ${h.name}` });
+  if (h.special === 'scramble') { runScramble(g, phase, processed); return; }
+  const victims = alive(g).filter(t => !processed.has(t.id) && r.chance(h.reach));
+  if (h.effect) alive(g).forEach(t => {
+    if (h.reach < 1 && !victims.includes(t)) return;
+    if (h.effect.hunger) t.hunger = clamp(t.hunger + h.effect.hunger, 0, 100);
+    if (h.effect.thirst) t.thirst = clamp(t.thirst + h.effect.thirst, 0, 100);
+    if (h.effect.sanity) t.sanity = clamp(t.sanity + h.effect.sanity, 0, 100);
+  });
+  if (!h.death) return;
+  if (!victims.length) { ev.text += ' Every tribute in range scrambled clear, this time.'; return; }
+  victims.forEach(t => {
+    if (!t.alive || alive(g).length <= 1) return;
+    processed.add(t.id);
+    const saves = h.save.reduce((n, k) => n + t.stats[k], 0) / Math.max(1, h.save.length);
+    const deathP = fated(g, t) ? 0 : clamp(h.lethality - (saves - 5) * 0.06 - (t.health - 60) / 300, 0.05, 0.9);
+    const allies = alliesOf(g, t);
+    const roll = r.next();
+    const sub = event(g, phase, 'hazard', '', { ids: [t.id] });
+    if (roll < deathP) {
+      sub.text = fill(r.pick(h.death), { A: t }, r);
+      if (allies.length && r.chance(0.3)) sub.text += ' ' + fill('{B} reached for {A.him} a heartbeat too late.', { A: t, B: r.pick(allies) }, r);
+      kill(g, phase, sub, t, { cause: h.name, memoir: h.memoir });
+    } else if (roll < deathP + 0.35) {
+      sub.text = fill(r.pick(h.injury), { A: t }, r);
+      hurt(t, r.int(15, 35));
+      if (h.id === 'trackerjackers' || h.id === 'jabberjays') t.sanity = clamp(t.sanity - 20, 0, 100);
+    } else {
+      sub.text = fill(r.pick(h.escape), { A: t }, r);
+      if (allies.length && r.chance(0.4)) sub.text += ' ' + fill('{B} was right beside {A.him} the whole way.', { A: t, B: r.pick(allies) }, r);
+    }
+  });
+}
+
+function runScramble(g, phase, processed) {
+  const r = g.rng;
+  const goers = alive(g).filter(t => !processed.has(t.id) && (t.hunger > 30 || t.thirst > 30 || t.career));
+  r.shuffle(goers).slice(0, 6).forEach(t => {
+    if (!t.alive || processed.has(t.id)) return;
+    processed.add(t.id);
+    const foes = goers.filter(o => o.alive && o.id !== t.id && !isAlly(o, t) && !processed.has(o.id));
+    if (foes.length && r.chance(0.5)) {
+      const o = r.pick(foes); processed.add(o.id);
+      const ev = event(g, phase, 'combat', fill('{A} and {B} reached the same drone drop at the same moment.', { A: t, B: o }, r), { ids: [t.id, o.id] });
+      duel(g, phase, ev, t, o, { silentOpen: true });
+    }
+    if (t.alive) { t.food += 1; t.water += 1; t.hunger = clamp(t.hunger - 20, 0, 100); }
+  });
+}
+
+function checkBetrayals(g, phase, processed) {
+  const r = g.rng;
+  const left = alive(g);
+  g.alliances.forEach(a => {
+    const members = a.members.map(id => byId(g, id)).filter(t => t.alive && !processed.has(t.id));
+    if (members.length < 2) return;
+    const outsiders = left.filter(t => t.alliance !== a.id).length;
+    let p = 0;
+    if (a.career) p = outsiders <= 2 ? 0.75 : outsiders <= 5 ? 0.4 : outsiders <= 9 ? 0.12 : 0.03;
+    else p = outsiders <= 1 ? 0.6 : outsiders <= 3 ? 0.12 : 0.02;
+    const desperate = members.some(t => t.hunger > 70 && t.sanity < 40);
+    if (desperate) p += 0.15;
+    if (!r.chance(p)) return;
+    const traitor = r.weighted(members.map(t => [t, (100 - t.sanity) + t.stats.combat * 5 + (t.career ? 10 : 0)]));
+    const victim = r.pick(members.filter(t => t.id !== traitor.id));
+    processed.add(traitor.id); processed.add(victim.id);
+    a.members = a.members.filter(id => id !== traitor.id);
+    traitor.alliance = null;
+    const ev = event(g, phase, 'combat', fill(r.pick(a.career ? [
+      'The Career Pack finally turned on itself. {A} waited until {B} looked away.',
+      'There were too few outsiders left to hunt. {A} decided {B} was next.',
+      'An argument over the supply pile became a knife fight: {A} against {B}.',
+    ] : [
+      '{A} had shared a fire with {B} for days. Tonight that didn\'t matter.',
+      'Hunger made {A} cruel. {A.He} turned on {B} while {B.he} slept.',
+      'Only a few tributes were left, and {A} knew an ally was just a tribute you hadn\'t killed yet.',
+    ]), { A: traitor, B: victim }, r), { ids: [traitor.id, victim.id] });
+    duel(g, phase, ev, traitor, victim, { ambush: true, silentOpen: true });
+    if (victim.alive) leaveAlliance(g, victim);
+    g.timeline.push({ day: g.day, text: `${traitor.name} betrayed ${victim.name}${a.career ? ' (the Career Pack split)' : ''}` });
+    if (a.career && a.members.filter(id => byId(g, id).alive).length < 2) g.careerCamp = false;
+  });
+}
+
+function sponsorCheck(g, phase, t) {
+  const r = g.rng;
+  const need = t.health < 45 ? 'medicine' : t.thirst > 60 ? 'water' : t.hunger > 60 ? 'food' : (!t.weapon || (t.signature && t.weapon !== t.signature)) ? 'weapon' : 'food';
+  let p = 0.015 + t.sponsorPoints * 0.012 + t.stats.charisma * 0.006 + (t.health < 45 ? 0.05 : 0) + t.kills.length * 0.02;
+  if (g.day <= 1) p *= 0.4; // gifts get expensive as the Games go on, but no one pays on day one
+  if (!r.chance(Math.min(p, 0.35))) return;
+  t.sponsorPoints = Math.max(0, t.sponsorPoints - 3);
+  const ctx = { A: t };
+  let gift;
+  if (need === 'medicine') { t.health = clamp(t.health + 40, 0, 100); dropStatus(t, 'infected'); dropStatus(t, 'wounded'); gift = r.pick(['a tiny pot of medicine that numbed the pain instantly', 'burn ointment that worked like magic', 'a syringe of Capitol antibiotics']); }
+  else if (need === 'water') { t.water += 2; t.thirst = 0; gift = t.district === 4 || g.settings.arena === '75th' ? 'a metal spile for tapping trees' : 'a bottle of clean water'; }
+  else if (need === 'food') { t.food += 3; t.hunger = clamp(t.hunger - 40, 0, 100); gift = t.district === 12 || g.settings.arena === '75th' ? `a loaf of District ${r.pick([4, 11, 12])} bread, still warm` : r.pick(['a pot of hot lamb stew', 'crackers and goat cheese', 'a bag of dried fruit']); }
+  else { const key = t.signature || r.pick(['knives', 'spear', 'sickle']); giveWeapon(t, key); gift = `a ${WEAPONS[key].name}${key === 'trident' ? ', the most expensive gift in the history of the Games' : ''}`; }
+  event(g, phase, 'sponsor', fill(r.fresh('sponsor', [
+    'A silver parachute drifted down to {A}. Inside: {gift}.',
+    'A soft chime, and a parachute landed at {A}\'s feet. {gift}. Someone in the Capitol was watching.',
+    '{A} looked up at the sky and whispered thank you. The parachute held {gift}.',
+    'A mentor\'s message in a parachute for {A}: {gift}, and a note that said only "keep going".',
+  ]), { ...ctx, gift }, r), { ids: [t.id] });
+}
+
+// ---------- individual actions ----------
+function act(g, phase, t, night, processed, quiet) {
+  const r = g.rng;
+  processed.add(t.id);
+  const allies = alliesOf(g, t).filter(a => !processed.has(a.id));
+  const others = alive(g).filter(o => o.id !== t.id && !isAlly(o, t));
+  const left = alive(g).length;
+  const ctx = { A: t, loc: loc(g), d: DISTRICTS[t.district]?.industry?.toLowerCase() };
+
+  // Weights
+  const aggression = (t.career ? 3.5 : 0.6) + t.stats.combat * 0.25 + (t.sanity < 25 ? 1.5 : 0) + (left <= 4 ? 2 : 0) + (night ? -0.8 : 0) + (t.weapon ? 0.6 : -0.6) + (t.health < 40 ? -2 : 0);
+  const options = [
+    ['hunt', others.length && g.huntBudget > 0 ? Math.max(0.1, aggression) : 0],
+    ['food', t.hunger > 40 ? 1 + t.hunger / 25 : 0.3],
+    ['water', t.thirst > 40 ? 1 + t.thirst / 20 : 0.2],
+    ['heal', t.health < 65 ? (t.medicine > 0 ? 4 : t.archetype === 'Medic' ? 2.5 : 0.6) : 0],
+    ['trap', ['Trapper', 'Strategist'].includes(t.archetype) || t.weapon === 'wire' ? 1.6 : 0.15],
+    ['raid', !t.career && g.careerCamp && (t.stats.stealth + t.stats.intellect) >= 14 ? 0.8 : 0],
+    ['ally', !t.career && t.alliance == null && left > 4 ? 0.3 + t.stats.charisma * 0.08 : 0],
+    ['camera', t.stats.charisma >= 7 && !night ? 0.6 : 0.1],
+    ['mind', t.sanity < 45 ? 1.4 : 0.25],
+    ['defy', t.defianceActs.length < 2 ? 0.06 + (t.sanity < 50 ? 0.1 : 0) + (t.mourning ? 0.9 : 0) + (left <= 3 ? 0.25 : 0) + (g.settings.arena === '50th' && left <= 3 ? 0.4 : 0) : 0],
+    ['quiet', night ? 3 : 1.6],
+  ];
+  const choice = r.weighted(options);
+
+  switch (choice) {
+    case 'hunt': g.huntBudget -= 1; return doHunt(g, phase, t, allies, others, night, processed);
+    case 'food': return doFood(g, phase, t, allies, ctx);
+    case 'water': return doWater(g, phase, t, ctx);
+    case 'heal': {
+      if (t.medicine > 0) { t.medicine -= 1; t.health = clamp(t.health + 35, 0, 100); dropStatus(t, 'infected'); dropStatus(t, 'wounded');
+        return event(g, phase, 'survival', fill(r.fresh('heal', ['{A} cleaned {A.his} wounds and smeared on the last of {A.his} medicine.', '{A} bit down on a stick and stitched {A.his} own wound shut.', '{A} wrapped {A.his} injuries in fresh bandages and finally slept.']), ctx, r), { ids: [t.id] }); }
+      t.health = clamp(t.health + (t.archetype === 'Medic' ? 20 : 8), 0, 100);
+      if (t.archetype === 'Medic') dropStatus(t, 'infected');
+      return event(g, phase, 'survival', fill(r.fresh('heal2', ['{A} chewed leaves into a poultice and packed {A.his} wound the way {A.his} mother had taught {A.him}.', '{A} found a plant that drew the poison out of {A.his} wound.', '{A} lay still in the shade, letting {A.his} body heal, and prayed it was enough.']), ctx, r), { ids: [t.id] });
+    }
+    case 'trap':
+      g.traps.push({ owner: t.id });
+      return event(g, phase, 'survival', fill(r.fresh('trap', ['{A} spent the {time} building a snare along a game trail near {loc}.', '{A} dug a pit lined with sharpened sticks and covered it with leaves.', '{A} rigged a deadfall above the path to the water and smiled to {A.self}.', '{A} strung a tripwire between two trees, then strung another.']), { ...ctx, time: night ? 'night' : 'day' }, r), { ids: [t.id] });
+    case 'raid': return doRaid(g, phase, t, ctx);
+    case 'defy': return doDefy(g, phase, t, ctx);
+    case 'ally': {
+      const cands = alive(g).filter(o => o.id !== t.id && !o.career && o.alliance == null && !processed.has(o.id));
+      if (!cands.length || !r.chance(0.6)) break;
+      const o = r.pick(cands); processed.add(o.id);
+      const a = { id: g.alliances.length, name: `${t.name.split(' ')[0]} & ${o.name.split(' ')[0]}`, members: [t.id, o.id] };
+      g.alliances.push(a); t.alliance = a.id; o.alliance = a.id;
+      t.sanity = clamp(t.sanity + 15, 0, 100); o.sanity = clamp(o.sanity + 15, 0, 100);
+      g.timeline.push({ day: g.day, text: `Alliance: ${t.name} and ${o.name}` });
+      return event(g, phase, 'alliance', fill(r.fresh('ally', ['{A} and {B} startled each other at {loc}. Instead of fighting, they shared what they had. An alliance, for now.', '{A} pulled {B} out of a ravine. After that, they stayed together.', '{A} offered {B} a strip of meat. {B} took it, and took {A}\'s hand.']), { A: t, B: o, loc: ctx.loc }, r), { ids: [t.id, o.id] });
+    }
+    case 'camera':
+      t.sponsorPoints += 2;
+      return event(g, phase, 'survival', fill(r.fresh('cam', ['{A} looked straight into a hidden camera and smiled, as if this were all a game {A.he} was winning.', '{A} sang softly as {A.he} worked, knowing the Capitol was listening.', '{A} told a story about home to no one at all, for the cameras.', '{A} made a show of strength, splitting a log in one blow. Sponsors love a show.']), ctx, r), { ids: [t.id] });
+    case 'mind': {
+      if (t.sanity < 25 && r.chance(0.3)) {
+        t.health -= 10;
+        return event(g, phase, 'survival', fill(r.fresh('break', ['{A} screamed at the sky until {A.his} voice was gone.', '{A} began talking to tributes who were already dead.', '{A} wandered into the open, laughing, no longer hiding.', '{A} carved tally marks into {A.his} own arm: one for every cannon.']), ctx, r), { ids: [t.id] });
+      }
+      t.sanity = clamp(t.sanity + 8, 0, 100);
+      return event(g, phase, 'survival', fill(r.fresh('mind', ['{A} counted the faces in the sky and tried not to imagine {A.his} own among them.', '{A} thought about home, about {d}, about anything but this.', '{A} clutched {A.his} district token and whispered the names of everyone {A.he} loved.', '{A} cried quietly, then wiped {A.his} face, because the cameras were always watching.']), ctx, r), { ids: [t.id] });
+    }
+    default: break;
+  }
+  // quiet: usually grouped, sometimes a vivid line
+  if (r.chance(alive(g).length > 16 ? 0.2 : 0.45)) {
+    const lines = night ? [
+      '{A} slept wedged in the fork of a tree, belt strapped around the branch.',
+      allies.length ? '{A} took first watch while {B} slept, listening to every snapped twig.' : '{A} lay awake, listening for footsteps.',
+      '{A} lit a tiny fire to fight the cold, then stamped it out, afraid of what the smoke would bring.',
+      '{A} watched the anthem play and counted who was left.',
+    ] : [
+      '{A} scouted {loc} and found it empty, for now.',
+      allies.length ? '{A} and {B} moved camp, covering their tracks.' : '{A} kept moving, never sleeping in the same place twice.',
+      t.weapon ? '{A} practised with {A.his} {A.w} until {A.his} arms ached.' : '{A} fashioned a crude spear from a branch and a sharp stone.',
+      '{A} climbed high to map the arena from above.',
+    ];
+    let line = r.fresh('quiet-' + (night ? 'n' : 'd'), lines);
+    // Night fires draw the Careers in (it happened to the girl from 8).
+    if (night && line.includes('tiny fire') && r.chance(0.35)) {
+      const hunters = alive(g).filter(o => o.career && !isAlly(o, t) && !processed.has(o.id));
+      if (hunters.length) {
+        const h = r.pick(hunters); processed.add(h.id);
+        const ev = event(g, phase, 'combat', fill('{A} lit a small fire to fight the cold. The smoke drew {B} straight to {A.him}.', { A: t, B: h }, r), { ids: [t.id, h.id] });
+        duel(g, phase, ev, h, t, { ambush: true, silentOpen: true, helpers: alliesOf(g, h).filter(x => !processed.has(x.id)).slice(0, 2) });
+        return;
+      }
+    }
+    return event(g, phase, 'survival', fill(line, { ...ctx, B: allies[0] }, r), { ids: [t.id] });
+  }
+  quiet.push(t.id);
+}
+
+function doHunt(g, phase, t, allies, others, night, processed) {
+  const r = g.rng;
+  const pack = t.career ? allies.filter(a => r.chance(0.5)).slice(0, 2) : allies.filter(a => r.chance(0.3)).slice(0, 1);
+  pack.forEach(a => processed.add(a.id));
+  // Hunters prefer the weak and the famous
+  const rival = o => (g.rivals || []).some(([x, y]) => (x === t.id && y === o.id) || (y === t.id && x === o.id));
+  const target = r.weighted(others.map(o => [o, 1 + (100 - o.health) / 30 + (processed.has(o.id) ? -0.5 : 0) + (o.kills.length ? 1 : 0) + (rival(o) ? 5 : 0)]));
+  if (!target) return;
+  const huntersLabel = pack.length ? listTokens([t.id, ...pack.map(a => a.id)]) : `@{${t.id}}`;
+  // Stealthy tributes may slip away
+  const evade = 0.18 + target.stats.stealth * 0.06 + (pack.length >= 2 ? 0.1 : 0) - (t.weapon && WEAPONS[t.weapon].ranged ? 0.08 : 0) - (night ? 0 : 0.05) - (target.health < 40 ? 0.1 : 0);
+  if (r.chance(evade)) {
+    processed.add(target.id);
+    return event(g, phase, 'combat', fill(r.fresh('evade', [
+      '{H} tracked {B} through {loc}, but {B} heard them coming and vanished.',
+      '{B} watched from a treetop as {H} passed right underneath.',
+      '{H} found {B}\'s camp still warm, but {B} was long gone.',
+      '{B} doubled back through a stream and {H} lost the trail.',
+    ]), { B: target, H: huntersLabel, loc: loc(g) }, r), { ids: [t.id, target.id, ...pack.map(p => p.id)] });
+  }
+  processed.add(target.id);
+  const defenders = alliesOf(g, target).filter(a => !processed.has(a.id) && r.chance(0.5));
+  defenders.forEach(d => processed.add(d.id));
+  const ev = event(g, phase, 'combat', '', { ids: [t.id, target.id, ...pack.map(p => p.id), ...defenders.map(d => d.id)] });
+  ev.text = fill(r.fresh('hunt-open', pack.length ? [
+    '{H} hunted as a pack through {loc}, and they found {B}.',
+    '{H} spread out in a line through {loc}. {B} was flushed out of hiding.',
+  ] : night ? [
+    'In the dark, {H} crept up on {B}\'s camp.',
+    '{H} followed the glow of {B}\'s breath in the cold night air.',
+  ] : [
+    '{H} picked up {B}\'s trail near {loc}.',
+    '{H} spotted {B} drinking at {loc}.',
+    '{B} turned a corner in {loc} and walked straight into {H}.',
+  ]), { H: huntersLabel, B: target, loc: loc(g) }, r);
+  const out = duel(g, phase, ev, t, target, { helpers: pack, defenders, ambush: night && r.chance(0.5), silentOpen: r.chance(0.4) });
+  if (defenders.length && (out === 'wound' || out === 'escape') && t.alive) {
+    const d = defenders[0];
+    ev.text += ' ' + fill('{B} came out of nowhere to defend {C}.', { B: d, C: target }, r);
+    const sub = event(g, phase, 'combat', '', { ids: [d.id, t.id] });
+    duel(g, phase, sub, d, t, {});
+  } else if (out === 'kill' && defenders.length) {
+    defenders.forEach(d => { d.sanity = clamp(d.sanity - 25, 0, 100); });
+    ev.text += ' ' + fill('{B} watched it happen and could do nothing.', { B: defenders[0] }, r);
+  }
+}
+
+function doFood(g, phase, t, allies, ctx) {
+  const r = g.rng;
+  const arena = g.settings.arena;
+  // 50th arena: almost everything is poison unless you are careful
+  if (arena === '50th' && r.chance(0.35 - t.stats.intellect * 0.03)) {
+    const ev = event(g, phase, 'survival', fill(r.pick(['{A} ate a handful of beautiful berries from a bush near {loc}.', '{A} roasted a plump, rainbow-feathered bird.']), ctx, r), { ids: [t.id] });
+    if (!fated(g, t) && r.chance(0.5)) { ev.text += ' ' + fill('It was poison. {A} died before the sun moved an inch.', ctx, r); kill(g, phase, ev, t, { cause: 'poisoned food', memoir: 'poisoned by the arena\'s food' }); }
+    else { ev.text += ' ' + fill('{A.He} vomited it up in time, but {A.he} was weaker for it.', ctx, r); hurt(t, 20); }
+    return ev;
+  }
+  if (!fated(g, t) && r.chance(0.08) && arena === '74th' && t.stats.intellect < 6) {
+    const ev = event(g, phase, 'survival', fill('{A} found a cluster of dark berries and ate them hungrily. Nightlock. {A.He} was dead before {A.he} could swallow the second handful.', ctx, r), { ids: [t.id] });
+    kill(g, phase, ev, t, { cause: 'nightlock berries', memoir: 'poisoned by nightlock berries' });
+    return ev;
+  }
+  const skilled = t.weapon === 'bow' || t.weapon === 'slingshot' || t.weapon === 'knives' || t.weapon === 'spear' ? 'hunt' : t.weapon === 'trident' ? 'fish' : t.stats.survival >= 7 ? 'forage' : 'scrounge';
+  const success = r.chance(0.35 + t.stats.survival * 0.06);
+  const lines = {
+    hunt: ['{A} shot a groosling with {A.his} {A.w} and cooked it over a smokeless fire.', '{A} brought down a rabbit with {A.his} {A.w}.', '{A} speared a squirrel from twenty feet with {A.his} {A.w}.'],
+    fish: ['{A} speared fish after fish in the shallows with {A.his} trident.', '{A} wove a net from vines and pulled up a dozen shellfish.'],
+    forage: ['{A} dug up roots near the water and found a nest of bird eggs.', '{A} gathered edible plants, the ones {A.he} recognised from home.', '{A} found a patch of wild greens and a handful of safe berries.'],
+    scrounge: ['{A} chewed pine bark and a few ants. It was not enough.', '{A} found a handful of nuts and made them last.'],
+  }[skilled];
+  if (!success) {
+    t.hunger = clamp(t.hunger + 5, 0, 100);
+    return event(g, phase, 'survival', fill(r.fresh('food-fail', ['{A} searched {loc} for food all {time} and came back with nothing.', '{A}\'s snares were empty again. {A.His} stomach cramped.', '{A} watched a rabbit escape and felt like crying.']), { ...ctx, time: 'day' }, r), { ids: [t.id] });
+  }
+  t.hunger = clamp(t.hunger - 45, 0, 100); t.food += r.chance(0.4) ? 1 : 0;
+  const ev = event(g, phase, 'survival', fill(r.fresh('food-' + skilled, lines), ctx, r), { ids: [t.id] });
+  const hungryAlly = allies.find(a => a.hunger > 40);
+  if (hungryAlly) {
+    hungryAlly.hunger = clamp(hungryAlly.hunger - 30, 0, 100); hungryAlly.sanity = clamp(hungryAlly.sanity + 10, 0, 100);
+    ev.text += ' ' + fill(r.pick(['{A.He} shared it with {B}, who ate like {B.he} hadn\'t in days.', '{A.He} saved the best part for {B}.']), { A: t, B: hungryAlly }, r);
+    ev.ids.push(hungryAlly.id);
+  }
+  return ev;
+}
+
+function doWater(g, phase, t, ctx) {
+  const r = g.rng;
+  const arena = g.settings.arena;
+  if (arena === '50th') {
+    if (r.chance(0.5 + t.stats.intellect * 0.04)) { t.thirst = 0; t.water += 1; return event(g, phase, 'survival', fill(r.fresh('w50', ['{A} refused the sparkling stream and drank only rainwater collected in leaves.', '{A} caught rain in a plastic sheet and filled every container {A.he} had.']), ctx, r), { ids: [t.id] }); }
+    const ev = event(g, phase, 'survival', fill('{A} couldn\'t bear the thirst and drank from the beautiful stream.', ctx, r), { ids: [t.id] });
+    if (!fated(g, t) && r.chance(0.6)) { ev.text += ' ' + fill('{A.He} was dead within minutes.', ctx, r); kill(g, phase, ev, t, { cause: 'poisoned water', memoir: 'poisoned by the arena\'s beautiful water' }); }
+    else { ev.text += ' ' + fill('It burned all the way down. {A.He} survived, barely.', ctx, r); hurt(t, 30); }
+    return ev;
+  }
+  if (arena === '75th') {
+    const ok = r.chance(0.35 + t.stats.intellect * 0.05 + (t.district === 4 || t.district === 3 ? 0.15 : 0));
+    if (ok) { t.thirst = 0; t.water += 1; return event(g, phase, 'survival', fill(r.fresh('w75', ['{A} drove a spile into a tree trunk and fresh water ran out.', '{A} worked out that the trees held fresh water and drank until {A.his} stomach ached.']), ctx, r), { ids: [t.id] }); }
+    t.thirst = clamp(t.thirst + 10, 0, 100);
+    return event(g, phase, 'survival', fill('{A} stared at the salt water lagoon, so thirsty {A.his} vision swam. There was nothing to drink.', ctx, r), { ids: [t.id] });
+  }
+  if (r.chance(0.45 + t.stats.survival * 0.05)) { t.thirst = 0; t.water += 1; return event(g, phase, 'survival', fill(r.fresh('water', ['{A} followed the slope of the land down to a muddy pond and drank, iodine and all.', '{A} found a trickle of a stream at {loc} and filled {A.his} bottle.', '{A} heard frogs, followed the sound, and found water at last.']), ctx, r), { ids: [t.id] }); }
+  t.thirst = clamp(t.thirst + 8, 0, 100);
+  return event(g, phase, 'survival', fill(r.fresh('water-fail', ['{A} searched for water until {A.his} lips split. Nothing.', '{A}\'s bottle was empty, and the land around {loc} was bone dry.']), ctx, r), { ids: [t.id] });
+}
+
+function doRaid(g, phase, t, ctx) {
+  const r = g.rng;
+  const careers = alive(g).filter(o => o.career);
+  if (r.chance(0.3) && (t.weapon === 'bow' || t.stats.intellect >= 8)) {
+    g.careerCamp = false;
+    careers.forEach(c => { c.food = Math.max(0, c.food - 3); c.water = Math.max(0, c.water - 2); c.hunger += 20; });
+    g.timeline.push({ day: g.day, text: `${t.name} destroyed the Careers' supplies` });
+    return event(g, phase, 'combat', fill(r.pick(['{A} studied the Careers\' supply pyramid for an hour, worked out the mines around it, and set them off. The whole pile went up in a fireball.', '{A} cut the netting around the Careers\' supplies, and everything tumbled into the lake.']), ctx, r), { ids: [t.id] });
+  }
+  if (r.chance(0.35 - t.stats.stealth * 0.025)) {
+    const c = r.pick(careers);
+    if (c) {
+      const ev = event(g, phase, 'combat', fill('{A} crept into the Careers\' camp to steal supplies and {B} caught {A.him}.', { A: t, B: c }, r), { ids: [t.id, c.id] });
+      duel(g, phase, ev, c, t, { silentOpen: true });
+      return ev;
+    }
+  }
+  t.food += 2; t.water += 1;
+  return event(g, phase, 'survival', fill(r.fresh('steal', ['{A} darted into the Careers\' camp, took just enough to go unnoticed, and slipped away.', '{A} danced through the mines around the supply pile and stole a sleeve of crackers.']), ctx, r), { ids: [t.id] });
+}
+
+export const isAlive = t => t.alive;
+export { alive as aliveTributes };
+
+// Leaving an alliance is always narrated, so no one silently changes sides.
+function narrateLeave(g, phase, t) {
+  const old = alliesOf(g, t);
+  if (!old.length) { leaveAlliance(g, t); return; }
+  const r = g.rng;
+  const a = g.alliances.find(x => x.id === t.alliance);
+  leaveAlliance(g, t);
+  event(g, phase, 'alliance', fill(r.pick([
+    '{A} slipped away from {B} before dawn, without a word.',
+    '{A} told {B} it was time to split up. {B} didn\'t argue, but {B.he} didn\'t turn {B.his} back either.',
+    '{A} walked out on {grp}. Everyone knew what that meant: next time they met, they would be enemies.',
+  ]), { A: t, B: old[0], grp: a?.career ? 'the Career Pack' : listTokens(old.map(o => o.id)) }, r), { ids: [t.id, ...old.map(o => o.id)] });
+  g.timeline.push({ day: g.day, text: `${t.name} left ${a?.career ? 'the Career Pack' : 'their alliance'}` });
+}
+
+// ---------- Defiance & President Snow ----------
+function doDefy(g, phase, t, ctx) {
+  const r = g.rng;
+  const fallen = t.mourning != null ? byId(g, t.mourning) : null;
+  const left = alive(g).length;
+  let text;
+  if (fallen && !fallen.alive && !t.defianceActs.includes('honour')) {
+    t.defianceActs.push('honour');
+    text = fill(r.pick([
+      '{A} found {B}\'s body before the hovercraft came. {A.He} covered {B.him} in wildflowers, then turned to the nearest camera and pressed three fingers to {A.his} lips and raised them to the sky.',
+      '{A} refused to let the hovercraft take {B} like garbage. {A.He} sang over {B.him}, loud enough for all of Panem to hear, and saluted District {B.d}.',
+    ]), { A: t, B: fallen }, r);
+    t.mourning = null;
+  } else if (g.settings.arena === '50th' && left <= 3 && !t.defianceActs.includes('forcefield')) {
+    t.defianceActs.push('forcefield');
+    text = fill('{A} walked to the edge of the arena and tossed a stone over the cliff. It flew back. {A} smiled: {A.he} had found the force field, and the Capitol\'s secret. The Gamemakers would not forget that smile.', ctx, r);
+  } else {
+    const act = r.fresh('defy', ['salute', 'speech', 'refuse', 'mock']);
+    t.defianceActs.push(act);
+    text = fill({
+      salute: '{A} looked straight into a camera and gave District {A.d}\'s three-finger salute. In every district, people saw it.',
+      speech: '{A} shouted at the sky: "I\'m not your piece! You hear me, Snow? I\'m not your piece!"',
+      refuse: '{A} had a clear shot at a sleeping tribute and lowered {A.his} weapon. "Not for them," {A.he} said, loud enough for the cameras.',
+      mock: '{A} carved the words "PANEM TODAY, PANEM TOMORROW, PANEM NEVER" into a tree trunk for the cameras to find.',
+    }[act], ctx, r);
+  }
+  t.defiance += 1; t.sponsorPoints += 3;
+  g.timeline.push({ day: g.day, text: `${t.name} defied the Capitol` });
+  return event(g, phase, 'defiance', text, { ids: [t.id] });
+}
+
+const SNOW_LINES = [
+  'In the Capitol, President Snow set down his teacup and said one word to the Head Gamemaker: "{A}."',
+  'Somewhere in the Capitol, a man who smelled of roses and blood made a phone call about {A}.',
+  'The Gamemakers received new orders. They concerned only {A}.',
+];
+
+function snowsWrath(g, phase, t, night, processed) {
+  const r = g.rng;
+  if (!r.chance(t.snowAttacks === 0 ? 0.75 : 0.45)) return;
+  processed.add(t.id);
+  t.snowAttacks += 1;
+  const ctx = { A: t, loc: loc(g) };
+  const ev = event(g, phase, 'defiance', fill(r.pick(SNOW_LINES), ctx, r), { ids: [t.id] });
+  const attack = r.fresh('snow-attack', [
+    { text: 'Fireballs began falling on {loc}, every one of them aimed at {A}.', death: 'A fireball found {A} at last.', memoir: 'hunted down by Gamemaker fireballs on the President\'s orders' },
+    { text: 'The ground under {A} split open as the Gamemakers rearranged the arena around {A.him}.', death: '{A} fell into the chasm.', memoir: 'swallowed by an arena the Gamemakers reshaped to kill them' },
+    { text: 'A pack of mutts was released with one scent to follow: {A}\'s.', death: 'The mutts reached {A}.', memoir: 'run down by mutts set on their scent' },
+    { text: 'Every Career in the arena was nudged, by fire and by a parachute of night-vision glasses, toward {A}.', death: 'The trap closed on {A}.', memoir: 'cornered by a Gamemaker trap built just for them' },
+    { text: 'A storm of {hazard} came for {A} and nobody else.', death: '{A} was not fast enough.', memoir: 'killed by a storm the Gamemakers aimed at them' },
+  ]);
+  ev.text += ' ' + fill(attack.text, { ...ctx, hazard: r.pick(['hail like stones', 'poison gas', 'burning ash', 'lightning']) }, r);
+  const survival = 0.35 + t.stats.survival * 0.04 + t.stats.intellect * 0.03 + (t.snowAttacks > 1 ? 0.1 : 0);
+  if (!fated(g, t) && !r.chance(survival)) {
+    ev.text += ' ' + fill(attack.death, ctx, r);
+    kill(g, phase, ev, t, { cause: 'killed on President Snow\'s orders', memoir: attack.memoir });
+    g.timeline.push({ day: g.day, text: `The Capitol silenced ${t.name}` });
+    return;
+  }
+  hurt(t, r.int(15, 35));
+  t.health = Math.max(t.health, 5);
+  ev.text += ' ' + fill(r.pick([
+    '{A} survived it, barely: burned, bleeding and still standing.',
+    'Somehow {A} crawled out of it alive.',
+    '{A} outran it. The cameras caught {A.his} face: furious, not afraid.',
+  ]), ctx, r);
+  // After a while Snow decides a broken victor is worth more than a dead martyr.
+  if (t.snowAttacks >= 2 || r.chance(0.3)) {
+    t.spared = true;
+    event(g, phase, 'defiance', fill(r.pick([
+      'In his study, President Snow watched {A} stagger to {A.his} feet again, and smiled. "Let them live," he said. "There are other ways to hurt someone."',
+      'The attacks on {A} stopped as suddenly as they began. A martyr is dangerous. A broken victor is useful. President Snow had decided which {A} would be.',
+    ]), ctx, r), { ids: [t.id] });
+    g.timeline.push({ day: g.day, text: `President Snow chose to let ${t.name} live, for now` });
+  }
+}

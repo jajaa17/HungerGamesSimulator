@@ -1,0 +1,139 @@
+import React, { useState } from 'react';
+import { FIRST_YEAR, LAST_YEAR, quellFor, skipYear, resetChronicle, yearSettings } from '../engine/chronicle.js';
+import { Portrait, Seal } from './common.jsx';
+import { ordinal } from '../engine/simulation.js';
+
+export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear }) {
+  const c = chronicle;
+  const [busy, setBusy] = useState(false);
+  const quell = c.year === LAST_YEAR && !c.complete && !c.ended ? quellFor(c) : null;
+  const s = !c.complete && !c.ended ? yearSettings(c) : null;
+  const history = [...c.history].reverse();
+  const events = c.events || [];
+
+  const skip = (n = 1) => {
+    setBusy(true);
+    setTimeout(() => {
+      let next = { ...c };
+      for (let i = 0; i < n && !next.complete && !next.ended; i++) next = { ...skipYear(next) };
+      setChronicle(next); setBusy(false);
+    }, 30);
+  };
+
+  return (
+    <div className="container-xl py-4">
+      <section className="hero">
+        <div className="seal-bg"><Seal size={380} /></div>
+        <h1>THE CHRONICLE OF PANEM</h1>
+        <p>{(c.startYear || FIRST_YEAR) < FIRST_YEAR ? 'Your own Panem, from the Second Quarter Quell onward. Your victors replace the ones in the books.' : 'A timeline where the rebellion never came. Katniss Everdeen won the 75th Games alone, and the reapings went on.'}</p>
+        <div className="tiny text-muted-capitol">Saved in this browser · Games {c.startYear || FIRST_YEAR} to {LAST_YEAR} · President {c.president}</div>
+      </section>
+
+      {c.ended === 'rebellion' && <RebellionEnding c={c} onReset={() => setChronicle(resetChronicle(c.startYear || FIRST_YEAR))} />}
+
+      {c.complete && !c.ended && (
+        <div className="capitol-panel broadcast p-4 text-center mb-4">
+          <h2 className="font-display text-gold">A CENTURY OF THE HUNGER GAMES</h2>
+          <p className="font-serif fs-5">The 100th Games are over. The Capitol celebrated for a month. In the districts, nothing changed. It never does, in this timeline.</p>
+          <p className="font-display text-gold">PANEM TODAY · PANEM TOMORROW · PANEM FOREVER</p>
+          <button className="btn btn-gold" onClick={() => setChronicle(resetChronicle(c.startYear || FIRST_YEAR))}>Begin a new timeline</button>
+        </div>
+      )}
+
+      {s && (
+        <div className="capitol-panel p-4 mb-4">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+              <div className="font-display text-gold fs-4">{s.title}</div>
+              <div className="text-muted-capitol small">{s.perDistrict * 12} tributes · {s.preset ? 'the canon cast and arena' : 'new arena and new muttations'}{s.hazardSets.length > 1 ? ` · hazards from ${s.hazardSets.filter(x => x !== 'future').join(', ')} Games too` : ''}</div>
+              {quell && <div className="mt-2 font-serif fs-5 text-gold-pale"><span className="ev-badge ev-defiance me-2">Quarter Quell</span>“{quell.text}”</div>}
+            </div>
+            <div className="d-flex gap-2 flex-wrap">
+              <button className="btn btn-gold" disabled={busy} onClick={() => onPlayYear(s)}>Cast &amp; play this year</button>
+              <button className="btn btn-outline-gold" disabled={busy} onClick={() => skip(1)}>Skip (simulate)</button>
+              {c.year < LAST_YEAR && <button className="btn btn-outline-gold" disabled={busy} onClick={() => skip(LAST_YEAR - c.year)}>Skip to the 100th</button>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="row g-3">
+        <div className="col-lg-8">
+          <h3 className="section-title h6 mb-3">THE VICTORS</h3>
+          {history.map((h, i) => {
+            const ev = events.filter(e => e.year === h.year);
+            return (
+              <div key={i} className={`capitol-panel chronicle-year ${h.skipped ? 'skipped' : ''} p-3 mb-2`}>
+                <div className="d-flex align-items-center gap-3">
+                  <div className="font-display text-gold" style={{ minWidth: 56, fontSize: '1.6rem' }}>{h.year}</div>
+                  <div className="d-flex gap-2">{h.victors.map((v, j) => <Portrait key={j} t={{ ...v, id: j }} size={48} round />)}</div>
+                  <div className="flex-fill">
+                    <div className="fw-semibold">{h.victors.map(v => `${v.name} (D${v.district})`).join(' & ')}</div>
+                    <div className="tiny text-muted-capitol">{h.title}{h.skipped ? ' · simulated' : ''}{h.note ? ` · ${h.note}` : ''}</div>
+                  </div>
+                </div>
+                {ev.map((e, k) => <div key={k} className={`mt-2 font-serif ${e.kind === 'rebellion' ? 'text-gold' : 'text-crimson'}`}>{e.kind === 'snow' ? '🥀 ' : '🕊 '}{e.text}</div>)}
+              </div>
+            );
+          })}
+        </div>
+        <div className="col-lg-4">
+          <div className="capitol-panel p-3">
+            <div className="panel-title mb-2">How the Chronicle works</div>
+            <ul className="small text-muted-capitol ps-3 mb-3">
+              <li>Every year up to the {LAST_YEAR}th can be played with your own cast, or skipped and simulated.</li>
+              <li>The 50th, 74th and 75th use their canon casts and arenas, ready for you to rewrite.</li>
+              <li>Past victors return as mentors for their districts.</li>
+              <li>New Games use new arenas and new muttations.</li>
+              <li>The 100th Games is the Fourth Quarter Quell, with a twist drawn at random.</li>
+              <li>Presidents do not live forever.</li>
+              <li>In some timelines, and only some, a victor becomes the Mockingjay.</li>
+            </ul>
+            <div className="panel-title mb-2 mt-3">The Mockingjay</div>
+            <div className="form-check form-switch">
+              <input className="form-check-input" type="checkbox" id="forceReb" checked={c.forceRebellionAt != null}
+                onChange={e => setChronicle({ ...c, forceRebellionAt: e.target.checked ? Math.max(c.year, c.forceRebellionAt || c.year) : null })} />
+              <label className="form-check-label small" htmlFor="forceReb">Force the rebellion</label>
+            </div>
+            {c.forceRebellionAt != null && (
+              <div className="d-flex align-items-center gap-2 mt-1">
+                <span className="small text-muted-capitol">after the Games of year</span>
+                <input type="number" className="form-control form-control-sm" style={{ width: 80 }} min={c.year} max={LAST_YEAR} value={c.forceRebellionAt}
+                  onChange={e => setChronicle({ ...c, forceRebellionAt: Math.min(LAST_YEAR, Math.max(c.year, Number(e.target.value) || c.year)) })} />
+              </div>
+            )}
+            <div className="tiny text-muted-capitol mt-1 mb-3">That year's victor(s) become the Mockingjay and overthrow the Capitol. Leave it off and it only happens in rare timelines.</div>
+
+            <div className="panel-title mb-2">Start a new timeline</div>
+            <div className="d-flex gap-2">
+              <button className="btn btn-sm btn-outline-gold flex-fill" onClick={() => { if (c.history.length <= 2 || window.confirm('Erase this timeline and start at the 50th Games?')) setChronicle(resetChronicle(50)); }}>From the 50th</button>
+              <button className="btn btn-sm btn-outline-gold flex-fill" onClick={() => { if (c.history.length <= 2 || window.confirm('Erase this timeline and start at the 76th Games?')) setChronicle(resetChronicle(76)); }}>From the 76th</button>
+            </div>
+            <div className="tiny text-muted-capitol mt-1">From the 50th: replay Haymitch's Quell, the 74th and the 75th with their canon casts (or your own), then carry on.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RebellionEnding({ c, onReset }) {
+  const mj = c.mockingjays || [];
+  const year = c.events.find(e => e.kind === 'rebellion')?.year;
+  return (
+    <div className="capitol-panel p-4 p-md-5 text-center mb-4" style={{ borderColor: '#e2b13c', background: 'linear-gradient(180deg, rgba(226,177,60,.18), rgba(0,0,0,.6))' }}>
+      <div style={{ fontSize: '3rem' }}>🕊</div>
+      <h2 className="font-display text-gold">THE MOCKINGJAY RISES</h2>
+      <div className="d-flex justify-content-center gap-4 my-3 flex-wrap">
+        {mj.map((v, i) => (
+          <div key={i}><Portrait t={{ ...v, id: i }} size={140} round className="victor-portrait" /><div className="font-display text-gold-pale mt-2">{v.name}</div><div className="tiny text-muted-capitol">District {v.district}</div></div>
+        ))}
+      </div>
+      <p className="font-serif fs-5">After the {ordinal(year)} Games, {mj.map(v => v.name).join(' and ')} would not play the Capitol's part any longer. On the Victory Tour a crowd in District {mj[0]?.district} raised three fingers, and this time the Peacekeepers could not stop it.</p>
+      <p className="font-serif fs-5">District by district, Panem rose. The Capitol fell. President {c.president.split(' ').slice(-1)[0]} was tried in the City Circle, the same square where the tributes once rode in their chariots.</p>
+      <p className="font-serif fs-5">There would be no {ordinal(year + 1)} Hunger Games. There would never be another.</p>
+      <p className="font-display text-gold">THE GAMES ARE OVER. THIS IS THE ONLY GOOD ENDING.</p>
+      <button className="btn btn-gold mt-2" onClick={onReset}>Begin a new timeline</button>
+    </div>
+  );
+}
