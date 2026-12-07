@@ -35,7 +35,16 @@ export default function ReapingStage({ game, stage, onDone }) {
 
   return (
     <div>
-      {intro.map((e, i) => <div key={i} className="capitol-panel p-3 mb-3 story-line text-center"><StoryText text={presidentize(game, e.text)} tributes={T} /></div>)}
+      {intro.map((e, i) => e.quell ? (
+        <div key={i} className="quell-card capitol-panel p-3 p-md-4 mb-3 text-center">
+          <div className="quell-envelope">{e.quell.number}</div>
+          <div className="font-display text-gold quell-title">{e.quell.title.toUpperCase()}</div>
+          {e.quell.twist && <div className="tiny text-muted-capitol mb-1">{e.quell.twist}</div>}
+          <p className="font-serif fs-5 text-gold-pale fst-italic mb-2">“{presidentize(game, e.quell.text)}”</p>
+          <div className="tiny text-muted-capitol">· President {presidentize(game, 'Snow')} ·</div>
+          {e.quell.slogan && <div className="font-display quell-slogan mt-2">{e.quell.slogan.replace(/"/g, '')}</div>}
+        </div>
+      ) : <div key={i} className="capitol-panel p-3 mb-3 story-line text-center"><StoryText text={presidentize(game, e.text)} tributes={T} /></div>)}
 
       <div className="reaping-stage capitol-panel p-3 p-md-4 mb-3" style={{ '--dc': color }}>
         <div className="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">

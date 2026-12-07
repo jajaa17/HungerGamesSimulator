@@ -469,3 +469,11 @@ html { overflow-x: hidden; }
 .chron-faces .portrait + .portrait { margin-left: -12px; box-shadow: 0 0 0 2px #15131a; }
 @media (max-width: 575.98px) { .chron-year { min-width: 40px; font-size: 1.25rem; } .chronicle-year .fw-semibold { font-size: .9rem; } }
 .portrait { aspect-ratio: 1 / 1; flex-shrink: 0; }
+
+/* ===== Quarter Quell card ===== */
+.quell-card { border-color: rgba(212,175,55,0.55); background: radial-gradient(500px 200px at 50% 0%, rgba(212,175,55,0.12), transparent 70%), var(--panel); animation: rise .8s ease both; }
+.quell-envelope { display: inline-grid; place-items: center; min-width: 74px; height: 50px; padding: 0 10px; margin-bottom: 10px; border: 1px solid var(--gold); border-radius: 4px; background: linear-gradient(160deg, #efe2bd, #cdb87f); color: #3a2a08; font-family: var(--display); font-weight: 900; font-size: 1.2rem; letter-spacing: .1em; box-shadow: 0 8px 24px rgba(0,0,0,0.5); position: relative; animation: envelope 1.2s cubic-bezier(.2,.8,.2,1) both; }
+.quell-envelope::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 50%; clip-path: polygon(0 0, 100% 0, 50% 100%); background: rgba(0,0,0,0.08); }
+@keyframes envelope { from { opacity: 0; transform: translateY(-16px) rotate(-6deg) scale(.9); } }
+.quell-title { letter-spacing: .28em; font-size: clamp(1rem, 3.5vw, 1.4rem); margin-bottom: 6px; }
+.quell-slogan { color: var(--gold); letter-spacing: .3em; font-size: .85rem; animation: rise .6s ease both 1s; }

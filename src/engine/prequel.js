@@ -21,8 +21,10 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
 
   // ---------------- The Reaping ----------------
   const reaping = { key: 'reaping', title: 'The Reaping', subtitle: meta.victorsReaped ? 'This year the tributes are reaped from the existing pool of victors.' : 'Happy Hunger Games! And may the odds be ever in your favour.', events: [] };
-  if (meta.quell) {
-    ev(reaping, `On the hundredth anniversary of the Dark Days, President Snow opened a yellowed envelope and read the card aloud: "${meta.quell.text}"`, [], { tag: 'defiance' });
+  const card = quellCard(g.settings.gameNumber, meta, r);
+  if (card) {
+    ev(reaping, `${card.title}. President Snow opened the yellowed envelope marked ${card.number} and read the card aloud: "${card.text}"${card.slogan ? ` By nightfall the Capitol's screens were all saying the same thing: ${card.slogan}` : ''}`, [], { tag: 'defiance', quell: card });
+    g.quell = card;
   }
   districts.forEach(d => {
     const list = byDistrict[d];
@@ -194,6 +196,29 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
   if (!opts.interactive) finishInterviews(g, interviews);
   return stages;
 }
+
+// ---------------- Quarter Quells ----------------
+// Every 25th Games the President opens a card written when the Games began.
+const QUELL_WORDS = { 25: 'twenty-fifth', 50: 'fiftieth', 75: 'seventy-fifth', 100: 'hundredth' };
+const QUELL_ORDINAL = { 25: 'First', 50: 'Second', 75: 'Third', 100: 'Fourth' };
+export function quellCard(n, meta = {}, r) {
+  if (!n || n % 25 !== 0) return null;
+  const years = QUELL_WORDS[n] || `${n}th`;
+  const title = `The ${QUELL_ORDINAL[n] || ordinalWord(n / 25)} Quarter Quell`;
+  const number = String(n);
+  if (n === 25) return { n, title, number, text: `On the ${years} anniversary, as a reminder to the rebels that their children are dying because of their choice to start the violence, every district shall hold an election and vote on the tributes who will represent it.` };
+  if (n === 50) return { n, title, number, text: `On the ${years} anniversary, as a reminder that two rebels died for every Capitol citizen, every district shall be required to send twice as many tributes.`, slogan: '"Double the tributes. Double the glory."' };
+  if (n === 75 && meta.victorsReaped !== false) return { n, title, number, text: `On the ${years} anniversary, as a reminder to the rebels that even the strongest among them cannot overcome the power of the Capitol, the male and female tributes will be reaped from their existing pool of victors.` };
+  if (meta.quell) return { n, title, number, text: `On the ${years} anniversary, ${meta.quell.text.charAt(0).toLowerCase()}${meta.quell.text.slice(1)}`, twist: meta.quell.title };
+  const twist = (r ? r.pick(NEW_QUELLS) : NEW_QUELLS[0]);
+  return { n, title, number, text: `On the ${years} anniversary, ${twist.text}`, twist: twist.title };
+}
+const NEW_QUELLS = [
+  { title: 'Children of victors', text: 'as a reminder that no one is beyond the reach of the Capitol, the tributes shall be reaped from the families of past victors.' },
+  { title: 'Chosen by their neighbours', text: 'each district shall vote to choose which of its children will represent it.' },
+  { title: 'The Arena of Arenas', text: 'the arena shall be built from the deadliest arenas in the history of the Games.' },
+];
+const ordinalWord = k => ['', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth'][k] || `${k}th`;
 
 // ---------------- Interview engine ----------------
 export const ANGLES = {

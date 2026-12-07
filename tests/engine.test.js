@@ -197,3 +197,16 @@ test('the President can rig the winner; a Gamemaker who rigs it anyway angers hi
   assert.ok(g.control.displeasure >= before + 3);
   assert.ok(g.settings.fatedVictors.includes(t.id));
 });
+
+test('Quarter Quells open with the card: doubled 50th, victors in the 75th, a new twist for the 100th', async () => {
+  const { quellCard } = await import('../src/engine/prequel.js');
+  assert.match(quellCard(50, {}).text, /twice as many tributes/);
+  assert.match(quellCard(50, {}).slogan, /Double the tributes/);
+  assert.match(quellCard(75, { victorsReaped: true }).text, /existing pool of victors/);
+  assert.match(quellCard(100, { quell: { title: 'X', text: 'Each district shall vote.' } }).text, /^On the hundredth anniversary, each district shall vote/);
+  assert.equal(quellCard(74, {}), null);
+  const p = PRESETS['50th'];
+  const g = createGame(p.tributes, { arena: p.arena, gameNumber: 50 }, 2);
+  const stages = runPrequel(g, p);
+  assert.ok(stages[0].events[0].quell);
+});
