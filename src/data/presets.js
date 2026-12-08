@@ -123,6 +123,37 @@ const P50 = [
   c50('Louella McCoy', 12, 'Female', 'Forager', null, { combat: 2 }, '6/6c/LouellaTrailer.jpeg'),
 ];
 
+// The 67th Hunger Games: Brainrot Edition (joke preset). Portraits: the Steal a Brainrot wiki (Fandom)
+// for the Italian-brainrot creatures, Know Your Meme for the two creators. All editable.
+const SB = path => `https://static.wikia.nocookie.net/stealabr/images/${path}/revision/latest`;
+const br = (name, district, gender, archetype, signature, stats, path) => ({ ...t(name, district, gender, archetype, signature, stats), portrait: path.startsWith('http') ? path : SB(path) });
+const PBRAINROT = [
+  br('Cappuccino Assassino', 1, 'Male', 'Shadow', 'sword', { combat: 7, stealth: 8 }, '4/4e/Cappuccino_Assassino.png'),
+  br('Ballerina Cappuccina', 1, 'Female', 'Charmer', 'knives', { combat: 6, charisma: 10, stealth: 7 }, '6/6c/Ballerina_Cappuccina.png'),
+  br('Bombardiro Crocodilo', 2, 'Male', 'Fighter', 'mace', { combat: 10, survival: 7 }, '8/88/Bombardiro_Crocodilo.png'),
+  br('Espresso Signora', 2, 'Female', 'Fighter', 'knives', { combat: 8, intellect: 7 }, '4/48/Espresso_Signora.png'),
+  br('Lirilì Larilà', 3, 'Male', 'Strategist', 'wire', { intellect: 10, survival: 8 }, '0/0f/Liril%C3%AC_Laril%C3%A0.png'),
+  br('Graipuss Medussi', 3, 'Female', 'Trapper', null, { intellect: 7, stealth: 7 }, '5/55/Graipuss_Medussi.png'),
+  br('Tralalero Tralala', 4, 'Male', 'Fighter', 'trident', { combat: 8, survival: 7 }, '9/9b/Tralalero_Tralala.png'),
+  br('Tralalita Tralala', 4, 'Female', 'Fighter', 'spear', { combat: 8, stealth: 7 }, 'f/f7/Default_Tralalita_Tralala.png'),
+  br('Frigo Camelo', 5, 'Male', 'Medic', null, { survival: 9 }, 'f/ff/Frigo_Camelo.png'),
+  br('Bananita Dolphinita', 5, 'Female', 'Forager', null, { survival: 7, charisma: 7 }, 'e/e4/Bananita_Dolphinita.png'),
+  br('Bombombini Gusini', 6, 'Male', 'Hunter', 'slingshot', { combat: 6, stealth: 6 }, 'e/e0/Bombombini_Gusini.png'),
+  br('Fluriflura', 6, 'Female', 'Forager', null, {}, '7/77/Fluriflura.png'),
+  br('Brr Brr Patapim', 7, 'Male', 'Hunter', 'axe', { combat: 7, stealth: 8, survival: 8 }, '6/6d/Lil_wayne.png'),
+  br('Boneca Ambalabu', 7, 'Female', 'Trapper', null, { stealth: 7 }, '9/9c/Boneca_Ambalabu.png'),
+  br('Joe Bartolozzi', 8, 'Male', 'Charmer', null, { charisma: 9, combat: 6, survival: 6 }, 'https://i.kym-cdn.com/entries/icons/original/000/041/287/joebartolozziheader1.jpg'),
+  br('Trulimero Trulicina', 8, 'Female', 'Shadow', null, { stealth: 8 }, 'd/d3/Trulimero_Trulicina.png'),
+  br('Chimpanzini Bananini', 9, 'Male', 'Forager', null, { stealth: 7, survival: 7 }, '0/0b/Default_Chimpanzini_Bananini.png'),
+  br('Strawberrelli Flamingelli', 9, 'Female', 'Charmer', null, { charisma: 8 }, '2/21/Strawberrelli_Flamingelli.png'),
+  br('Odin Din Din Dun', 10, 'Male', 'Fighter', 'club', { combat: 8 }, 'c/c5/Odin_Din_Din_Dun.png'),
+  br('La Vacca Saturno Saturnita', 10, 'Female', 'Medic', null, { survival: 8 }, 'e/ec/La_Vacca_Saturno_Saturnita.png'),
+  br('CaseOh', 11, 'Male', 'Strategist', null, { charisma: 10, intellect: 7, survival: 6 }, 'https://i.kym-cdn.com/entries/icons/original/000/047/096/caseoh_cover.jpg'),
+  br('Pipi Kiwi', 11, 'Female', 'Shadow', null, { stealth: 8 }, '9/92/Pipi_Kiwi.png'),
+  br('Tung Tung Tung Sahur', 12, 'Male', 'Hunter', 'club', { combat: 9, stealth: 9, survival: 8, charisma: 9 }, 'e/e3/Tung_Tung_Tung_Sahur.png'),
+  br('Ta Ta Ta Ta Sahur', 12, 'Male', 'Medic', null, { survival: 7, intellect: 7 }, 'e/e2/Ta_Ta_Ta_Ta_Sahur.png'),
+];
+
 export const PRESETS = {
   '74th': {
     id: '74th', title: 'The 74th Hunger Games', gameNumber: 74, arena: '74th',
@@ -158,6 +189,19 @@ export const PRESETS = {
     // Sunrise on the Reaping: District 12 has no living victors, so Mags and Wiress mentor its four tributes.
     mentors: { 3: ['Beetee'], 12: ['Mags', 'Wiress'] }, borrowedMentors: { 12: 'District 12 had no living victors, so Mags of District 4 and Wiress of District 3 were sent to mentor its tributes.' },
     careerDistricts: [1, 2, 4, 5],
+  },
+  brainrot: {
+    id: 'brainrot', title: 'The 67th Hunger Games: Brainrot Edition', gameNumber: 67, arena: 'brainrot',
+    blurb: 'A joke Games. 24 Italian-brainrot memes and two internet legends. Triple T rides for District 12.',
+    tributes: PBRAINROT,
+    bonds: [
+      { names: ['Ballerina Cappuccina', 'Cappuccino Assassino'], chance: 0.9 },
+      { names: ['Tralalero Tralala', 'Tralalita Tralala'], chance: 0.8 },
+      { names: ['Tung Tung Tung Sahur', 'Ta Ta Ta Ta Sahur'], chance: 0.9 },
+      { names: ['CaseOh', 'Joe Bartolozzi'], chance: 0.55, after: 2 },
+    ],
+    escort: 'Effie Trinket', headGamemaker: 'Seneca Crane',
+    joke: true,
   },
   custom: {
     id: 'custom', title: 'Custom Games', gameNumber: 76, arena: 'future',

@@ -6,7 +6,7 @@ import { ARENAS } from '../engine/hazards.js';
 import { Portrait, Seal, pressable } from './common.jsx';
 import HScroll from './HScroll.jsx';
 
-const ROMAN = { '50th': 'L', '74th': 'LXXIV', '75th': 'LXXV', custom: '✦' };
+const ROMAN = { '50th': 'L', '74th': 'LXXIV', '75th': 'LXXV', brainrot: 'LXVII', custom: '✦' };
 const INTENSITIES = [['off', 'Off'], ['low', 'Low'], ['standard', 'Standard'], ['brutal', 'Brutal']];
 
 // Older exports and hand-written files: keep what makes sense, fill in the rest.
@@ -137,7 +137,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
       {!chronicleYear && (
         <div className="row g-3 mb-4">
           {Object.values(PRESETS).map(p => (
-            <div className="col-6 col-lg-3" key={p.id}>
+            <div className="col-6 col-md-4 col-xl" key={p.id}>
               <div className={`capitol-panel preset-card p-3 ${presetId === p.id ? 'active' : ''}`} {...pressable(() => choosePreset(p.id))} aria-pressed={presetId === p.id}>
                 <div className="roman mb-2">{ROMAN[p.id]}</div>
                 <div className="font-display text-gold-pale small mb-1">{p.title}</div>

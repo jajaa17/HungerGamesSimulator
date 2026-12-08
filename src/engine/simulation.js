@@ -6,6 +6,7 @@ import { fill } from './text.js';
 import { WEAPONS, LOOT_WEAPONS, SUPPLIES } from './weapons.js';
 import { HAZARDS, ARENAS } from './hazards.js';
 import { MISHAPS } from './mishaps.js';
+import { BRAINROT_CAST, BRAINROT_MOMENTS } from './brainrot.js';
 import { arcBetween, arcsOf, arcGoodbye, arcRescueBonus, arcNight } from './arcs.js';
 import { ARCHETYPES, DISTRICTS, CAREER_DISTRICTS } from '../data/districts.js';
 import { initControl, applyOrders, presidentReview } from './control.js';
@@ -16,6 +17,13 @@ const INTENSITY = { off: 0, low: 0.2, standard: 0.38, brutal: 0.62 };
 // tribute (the arena takes roughly a third); the 50th arena was poison from end to end.
 // Careers roam and take risks; in the 50th the arena itself picked their huge pack apart.
 const careerRisk = g => g.settings.arena === '50th' ? 0.6 : 0.35;
+const BRAINROT = g => g.settings.arena === 'brainrot';
+// Mishaps that fit this arena: the brainrot ones only in the brainrot arena, where they are favoured.
+const arenaMishaps = (g, pool) => {
+  const own = pool.filter(m => m.arena && m.arena === g.settings.arena);
+  const rest = pool.filter(m => !m.arena);
+  return own.length && g.rng.chance(0.6) ? own : rest.length ? rest : own;
+};
 const ARENA_LETHALITY = g => ({ '50th': 2.2, '75th': 1.2, '10th': 0.8 }[g.settings.arena] ?? 1);
 
 export function createGame(roster, options = {}, seed = Math.floor(Math.random() * 1e9)) {
@@ -175,6 +183,8 @@ function kill(g, phase, ev, victim, { killer = null, cause, memoir }) {
   if (killer) { killer.kills.push(victim.id); killer.sponsorPoints += 2; }
   ev.deaths.push(victim.id);
   phase.deaths.push(victim.id);
+  const lastLine = BRAINROT(g) && BRAINROT_CAST[victim.name]?.last;
+  if (lastLine && ev.text && g.rng.chance(0.5)) ev.text += ' ' + fill(g.rng.pick(lastLine), { A: victim, loc: loc(g) }, g.rng);
   g.pendingFallen.push(victim.id);
   // grief and fear ripple through allies
   const mourners = alliesOf(g, victim).filter(a => a.id !== killer?.id);
@@ -812,7 +822,7 @@ function doomDeath(g, phase, t, processed) {
     kill(g, phase, ev, t, { killer: k, cause: `killed by ${k.name}`, memoir: r.pick(w.memoir) });
     return ev;
   }
-  const m = r.pick(MISHAPS);
+  const m = r.pick(arenaMishaps(g, MISHAPS));
   const ev = event(g, phase, 'hazard', fill(r.pick(m.death), { A: t, loc: loc(g), d: DISTRICTS[t.district]?.industry?.toLowerCase() }, r), { ids: [t.id] });
   kill(g, phase, ev, t, { cause: m.cause, memoir: m.memoir });
   return ev;
@@ -821,7 +831,7 @@ function doomDeath(g, phase, t, processed) {
 // The arena kills too: poison, falls, rivers, fever, cold.
 function doMishap(g, phase, t, night, ctx) {
   const r = g.rng;
-  const pool = MISHAPS.filter(m => (!m.when || m.when(t)) && (!m.night || night));
+  const pool = arenaMishaps(g, MISHAPS.filter(m => (!m.when || m.when(t)) && (!m.night || night)));
   const m = r.fresh('mishap', pool);
   const saves = m.save.reduce((n, k) => n + t.stats[k], 0) / m.save.length;
   const deathP = fated(g, t) ? 0 : clamp(m.lethality - (saves - 5) * 0.05 - (t.health - 60) / 250, 0.04, 0.8);
@@ -1020,7 +1030,7 @@ function act(g, phase, t, night, processed, quiet) {
     ['sabotage', !t.sabotaged && (t.stats.intellect >= 8 || t.defiance > 0 || t.weapon === 'wire') ? 0.1 + (left <= 6 ? 0.25 : 0) + (t.defiance > 0 ? 0.1 : 0) : 0],
     ['mishap', left > 2 ? ARENA_LETHALITY(g) * (0.5 + (t.career ? careerRisk(g) : 0)) + (t.health < 50 ? 0.25 : 0) + (t.hunger > 60 || t.thirst > 60 ? 0.3 : 0) : 0],
     ['mutt', left > 2 && g.settings.intensity !== 'off' ? ARENA_LETHALITY(g) * (0.25 + (t.career ? careerRisk(g) - 0.05 : 0)) : 0],
-    ['moment', left > 2 ? 0.9 : 0.3],
+    ['moment', (left > 2 ? 0.9 : 0.3) * (BRAINROT(g) ? 1.8 : 1)],
     ['quiet', night ? 3 : 1.6],
   ];
   const choice = r.weighted(options);
@@ -1173,7 +1183,8 @@ function doMoment(g, phase, t, night, allies, others, ctx, processed) {
     ['quarrel', ally ? 0.6 : 0],
     ['scare', 0.7],
     ['body', g.phases.some(p => p.deaths.length) && !night ? 0.5 : 0],
-    ['mockingjay', g.settings.arena === '74th' || g.settings.arena === '50th' ? 0.4 : 0.15],
+    ['mockingjay', g.settings.arena === '74th' || g.settings.arena === '50th' ? 0.4 : BRAINROT(g) ? 0 : 0.15],
+    ['brainrot', BRAINROT(g) ? (BRAINROT_CAST[t.name] ? 3.5 : 1.5) : 0],
   ];
   const kind = r.weighted(opts);
   const c = { ...ctx, B: o || ally, C: ally, home: fill(HOME_MEMORY[t.district] || 'home', { A: t }, r) };
@@ -1248,6 +1259,16 @@ function doMoment(g, phase, t, night, allies, others, ctx, processed) {
         '{C} ate more than {C.his} share, and {A} noticed. Nothing was said. Everything was remembered.',
         '{A} caught {C} looking at {A.his} weapon a little too long.',
       ]), [t.id, ally.id]);
+    case 'brainrot': {
+      const own = BRAINROT_CAST[t.name]?.moments;
+      const lines = own && r.chance(0.75) ? own : BRAINROT_MOMENTS;
+      const text = r.fresh('br-' + (lines === own ? t.name : 'any'), lines);
+      if (/\{B\}/.test(text) && !c.B) return ev('survival', r.fresh('br-any', BRAINROT_MOMENTS.filter(x => !/\{[BC]\}/.test(x))), [t.id]);
+      if (/\{C\}/.test(text) && !c.C) return ev('survival', r.fresh('br-any', BRAINROT_MOMENTS.filter(x => !/\{[BC]\}/.test(x))), [t.id]);
+      t.sponsorPoints += 1;
+      const ids = [t.id, ...(/\{B\}/.test(text) ? [c.B.id] : []), ...(/\{C\}/.test(text) ? [c.C.id] : [])];
+      return ev('survival', text, [...new Set(ids)]);
+    }
     case 'scare':
       hurt(t, r.int(3, 10));
       t.sanity = clamp(t.sanity - 5, 0, 100);

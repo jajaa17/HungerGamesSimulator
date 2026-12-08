@@ -15,7 +15,9 @@ const HOME_NAMES = {
 const other = g => (g === 'Male' ? 'Female' : g === 'Female' ? 'Male' : (Math.random() < 0.5 ? 'Male' : 'Female'));
 // Young tributes never get a romance or a sweetheart at home.
 const YOUNG = new Set(['Rue', 'Primrose Everdeen', 'Prim', 'Louella McCoy', 'Lou Lou', 'Wyatt Callow']);
-const grown = t => !YOUNG.has(t.name) && !t.young;
+// Real people (the Brainrot Edition's internet creators) never get a romance or a sweetheart either.
+const REAL = new Set(['CaseOh', 'Joe Bartolozzi']);
+const grown = t => !YOUNG.has(t.name) && !t.young && !REAL.has(t.name);
 const first = t => t.name.replace(/ \(unnamed\)$/, '').split(' ')[0];
 
 export const arcBetween = (g, a, b) => (g.arcs || []).find(x => x.ids.length === 2 && x.ids.includes(a.id) && x.ids.includes(b.id));

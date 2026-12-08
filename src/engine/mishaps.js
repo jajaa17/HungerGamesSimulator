@@ -1,3 +1,4 @@
+import { BRAINROT_MISHAPS } from './brainrot.js';
 // Deaths that aren't another tribute's doing: the arena itself, bad luck, bad choices.
 // Each mishap: when it can happen, which stats help, how deadly, and how it is told.
 export const MISHAPS = [
@@ -38,3 +39,4 @@ export const MISHAPS = [
     hurt: ['{A} sank to the waist in sucking mud and crawled out, minus {A.his} pack.'],
     safe: ['{A} noticed the too-smooth ground just in time and went around.'] },
 ];
+MISHAPS.push(...BRAINROT_MISHAPS); // these only happen in the brainrot arena (see doMishap)
