@@ -6,6 +6,7 @@ import { fill } from './text.js';
 import { WEAPONS, LOOT_WEAPONS, SUPPLIES } from './weapons.js';
 import { HAZARDS, ARENAS } from './hazards.js';
 import { MISHAPS } from './mishaps.js';
+import { arcBetween, arcsOf, arcGoodbye, arcRescueBonus, arcNight } from './arcs.js';
 import { ARCHETYPES, DISTRICTS, CAREER_DISTRICTS } from '../data/districts.js';
 import { initControl, applyOrders, presidentReview } from './control.js';
 
@@ -163,6 +164,7 @@ function kill(g, phase, ev, victim, { killer = null, cause, memoir }) {
   const mourners = alliesOf(g, victim).filter(a => a.id !== killer?.id);
   alliesOf(g, victim).forEach(a => { a.sanity = clamp(a.sanity - 20, 0, 100); if (!a.career) a.mourning = victim.id; });
   lastMoments(g, phase, victim, mourners, killer);
+  arcAftershock(g, phase, ev, victim, killer, mourners);
   leaveAlliance(g, victim);
   return true;
 }
@@ -175,9 +177,10 @@ const CANON_GOODBYES = {
 };
 function lastMoments(g, phase, victim, mourners, killer) {
   const r = g.rng;
-  const b = mourners.find(m => CANON_GOODBYES[`${victim.name}|${m.name}`]) || (mourners.length && r.chance(0.45) ? r.pick(mourners) : null);
+  const arcMate = mourners.find(m => { const a = arcBetween(g, victim, m); return a && a.kind !== 'feud'; });
+  const b = mourners.find(m => CANON_GOODBYES[`${victim.name}|${m.name}`]) || arcMate || (mourners.length && r.chance(0.45) ? r.pick(mourners) : null);
   if (!b) return;
-  const canon = CANON_GOODBYES[`${victim.name}|${b.name}`];
+  const canon = CANON_GOODBYES[`${victim.name}|${b.name}`] || (b === arcMate ? arcGoodbye(g, victim, b) : null);
   const ctx = { A: victim, B: b, d: victim.district };
   const text = canon || r.fresh('goodbye', [
     '{B} reached {A} in time to hold {A.his} hand. "Win," {A} said. "Win for me." {B} promised.',
@@ -189,6 +192,32 @@ function lastMoments(g, phase, victim, mourners, killer) {
   event(g, phase, 'alliance', fill(text, ctx, r), { ids: [victim.id, b.id], goodbye: true });
   if (/promise/i.test(text)) { b.promises = [...(b.promises || []), victim.name]; }
   g.timeline.push({ day: g.day, text: `${b.name} was with ${victim.name} at the end${/promise/i.test(text) ? ' and made a promise' : ''}` });
+}
+
+// A story arc's echo when one of the pair dies: a feud settled, a lover who hears the cannon far away.
+function arcAftershock(g, phase, ev, victim, killer, mourners) {
+  const r = g.rng;
+  arcsOf(g, victim).forEach(arc => {
+    const o = arc.ids.map(id => g.tributes[id]).find(t => t && t.id !== victim.id);
+    if (!o || !o.alive) return;
+    if (arc.kind === 'feud') {
+      if (killer?.id === o.id) ev.text += ' ' + fill(r.pick(['The feud that started back in District {A.d} was over.', '{B} stood over {A} for a long time. It didn\'t feel the way {B.he} had always imagined.']), { A: victim, B: o }, r);
+      else if (r.chance(0.5)) event(g, phase, 'survival', fill(r.pick(['When {A}\'s face lit up the sky, {B} felt something {B.he} hadn\'t expected: nothing like relief.', '{B} had wanted {A} dead for years. Now {A.he} was, and {B} couldn\'t stop shaking.']), { A: victim, B: o }, r), { ids: [o.id, victim.id], arc: 'feud' });
+      return;
+    }
+    if (mourners.some(m => m.id === o.id) || killer?.id === o.id) return;
+    o.sanity = clamp(o.sanity - (arc.kind === 'lovers' ? 30 : 22), 0, 100);
+    o.mourning = victim.id;
+    const lines = {
+      lovers: ['Somewhere across the arena, {B} heard the cannon and knew, before the sky said so, that it was {A}. {B.His} scream carried for miles.', 'When {A}\'s face appeared in the sky, {B} stopped walking. {B.He} sat down in the dirt and did not get up for an hour.'],
+      protector: arc.canon ? ['Haymitch saw her face in the sky. "Sweetheart," he said, to no one. He had promised.'] : ['{B} had promised to keep {A} alive. When the cannon fired, {B} put {B.his} fist through the bark of a tree.'],
+      siblings: ['{B} saw {A}\'s face in the sky and folded in half, as if the cannon had hit {B.him} too.'],
+      crush: ['{B} watched {A}\'s face fade from the sky and never told anyone what {B.he} was feeling.'],
+    }[arc.kind];
+    if (lines) event(g, phase, 'alliance', fill(r.pick(lines), { A: victim, B: o }, r), { ids: [o.id, victim.id], arc: arc.kind });
+    if ((arc.kind === 'lovers' || arc.kind === 'siblings') && killer?.alive && killer.id !== o.id) (g.rivals ||= []).push([o.id, killer.id]); // revenge
+    g.timeline.push({ day: g.day, text: `${o.name} lost ${victim.name}` });
+  });
 }
 
 // An ally steps in at the last second: pulls them clear, kills the attacker, or takes the blow.
@@ -204,9 +233,10 @@ function tryRescue(g, phase, ev, a, b) {
   if (!helpers.length) return null;
   const canonC = helpers.find(c => CANON_RESCUES[`${b.name}|${c.name}`]);
   const close = c => c.district === b.district || (g.bonds || []).some(x => x.ids?.includes(b.id) && x.ids?.includes(c.id));
-  const c = canonC || helpers.find(close) || r.pick(helpers);
-  // The Career pack doesn't risk itself for anyone.
-  const chance = canonC ? 0.75 : (b.career && c.career) ? 0.04 : close(c) ? 0.4 : 0.22;
+  const heart = c => arcRescueBonus(g, b, c) > 0;
+  const c = canonC || helpers.find(heart) || helpers.find(close) || r.pick(helpers);
+  // The Career pack doesn't risk itself for anyone. Love makes people braver.
+  const chance = canonC ? 0.75 : Math.max(0, ((b.career && c.career) ? 0.04 : close(c) ? 0.4 : 0.22) + arcRescueBonus(g, b, c));
   if (!r.chance(chance)) return null;
   const ctx = { A: a, B: b, C: c };
   const add = s => { ev.text += ' ' + fill(s, ctx, r); };
@@ -381,7 +411,8 @@ function checkEnd(g, phase) {
   if (left.length === 2 && floorOf(g) === 1 && !g.standoffTried && isAlly(left[0], left[1]) && g.settings.fatedVictors.filter(id => left.some(t => t.id === id)).length !== 1) {
     g.standoffTried = true;
     const bond = left[0].district === left[1].district || (g.bonds || []).some(x => x.ids?.includes(left[0].id) && x.ids?.includes(left[1].id));
-    if (g.rng.chance(bond ? 0.45 : 0.2)) {
+    const love = ['lovers', 'siblings', 'crush'].includes(arcBetween(g, left[0], left[1])?.kind);
+    if (g.rng.chance(love ? 0.75 : bond ? 0.45 : 0.2)) {
       const [a, b] = left;
       event(g, phase, 'defiance', fill(g.rng.pick([
         'Only {A} and {B} were left. They would not fight. {A} held out a handful of poisonous berries and {B} took half. "On three." The trumpets cut them off: "Stop! Ladies and gentlemen, I present the victors of the {n} Hunger Games!"',
@@ -413,11 +444,18 @@ function finishRuleChange(g, phase, [a, b]) {
     g.victors = [a.id, b.id];
     g.defiance = true;
   } else {
+    // A fated victor is never the one who dies here.
+    const [k, v] = fated(g, b) && !fated(g, a) ? [b, a] : [a, b];
+    const kctx = { A: k, B: v };
     const ev = event(g, phase, 'combat', '');
-    ev.text = fill('Neither could do it, until {A} decided it had to be {B.him}. ', ctx, r);
-    kill(g, phase, ev, b, { killer: a, cause: `killed by ${a.name}`, memoir: 'killed by their own district partner after the rule was revoked' });
-    ev.text += fill('{A} didn\'t look away. The cannon fired, and the trumpets followed.', ctx, r);
-    g.victors = [a.id];
+    ev.text = fill('Neither could do it, until {A} decided it had to be {B.him}. ', kctx, r);
+    if (kill(g, phase, ev, v, { killer: k, cause: `killed by ${k.name}`, memoir: 'killed by their own district partner after the rule was revoked' })) {
+      ev.text += fill('{A} didn\'t look away. The cannon fired, and the trumpets followed.', kctx, r);
+      g.victors = [k.id];
+    } else {
+      ev.text += fill('{A.He} lowered the knife. {A.He} couldn\'t. In the end, the Gamemakers crowned them both rather than broadcast nothing.', kctx, r);
+      g.victors = [a.id, b.id]; g.defiance = true;
+    }
   }
   g.finished = true;
 }
@@ -684,6 +722,9 @@ function runDayNight(g, phase, night) {
 
   // 8. Sponsors
   if (g.settings.sponsors) alive(g).forEach(t => sponsorCheck(g, phase, t));
+
+  // 8b. A story arc gets a quiet moment at night
+  if (night && !g.finished) { const v = arcNight(g); if (v) event(g, phase, 'alliance', v.text, { ids: v.ids, arc: v.tag }); }
 
   // 9. Wounds, starvation and dehydration claim the weak
   alive(g).forEach(t => {
@@ -958,6 +999,7 @@ function act(g, phase, t, night, processed, quiet) {
     ['sabotage', !t.sabotaged && (t.stats.intellect >= 8 || t.defiance > 0 || t.weapon === 'wire') ? 0.1 + (left <= 6 ? 0.25 : 0) + (t.defiance > 0 ? 0.1 : 0) : 0],
     ['mishap', left > 2 ? ARENA_LETHALITY(g) * (0.5 + (t.career ? careerRisk(g) : 0)) + (t.health < 50 ? 0.25 : 0) + (t.hunger > 60 || t.thirst > 60 ? 0.3 : 0) : 0],
     ['mutt', left > 2 && g.settings.intensity !== 'off' ? ARENA_LETHALITY(g) * (0.25 + (t.career ? careerRisk(g) - 0.05 : 0)) : 0],
+    ['moment', left > 2 ? 0.9 : 0.3],
     ['quiet', night ? 3 : 1.6],
   ];
   const choice = r.weighted(options);
@@ -981,6 +1023,7 @@ function act(g, phase, t, night, processed, quiet) {
     case 'sabotage': return doSabotage(g, phase, t, ctx, processed);
     case 'mishap': return doMishap(g, phase, t, night, ctx);
     case 'mutt': return doMutt(g, phase, t, night, processed);
+    case 'moment': { const m = doMoment(g, phase, t, night, allies, others, ctx, processed); if (m) return m; break; }
     case 'ally': {
       const cands = alive(g).filter(o => o.id !== t.id && !o.career && o.alliance == null && !processed.has(o.id));
       if (!cands.length || !r.chance(0.6)) break;
@@ -1011,11 +1054,19 @@ function act(g, phase, t, night, processed, quiet) {
       allies.length ? '{A} took first watch while {B} slept, listening to every snapped twig.' : '{A} lay awake, listening for footsteps.',
       '{A} lit a tiny fire to fight the cold, then stamped it out, afraid of what the smoke would bring.',
       '{A} watched the anthem play and counted who was left.',
+      '{A} buried {A.self} in leaves against the cold and listened to the arena breathe.',
+      'The temperature dropped hard after midnight. {A} shivered until dawn.',
+      '{A} dreamed of the reaping and woke with {A.his} name in {A.his} mouth.',
+      '{A} counted stars until {A.he} lost track, then started again.',
     ] : [
       '{A} scouted {loc} and found it empty, for now.',
       allies.length ? '{A} and {B} moved camp, covering their tracks.' : '{A} kept moving, never sleeping in the same place twice.',
       t.weapon ? '{A} practised with {A.his} {A.w} until {A.his} arms ached.' : '{A} fashioned a crude spear from a branch and a sharp stone.',
       '{A} climbed high to map the arena from above.',
+      '{A} spent the day perfectly still in the undergrowth, letting the arena forget {A.him}.',
+      '{A} found tracks near {loc}, someone bigger, and went the other way.',
+      'The heat was brutal. {A} rationed every sip and moved only in the shade.',
+      '{A} heard a cannon in the distance and wondered who it was for.',
     ];
     let line = r.fresh('quiet-' + (night ? 'n' : 'd'), lines);
     // Night fires draw the Careers in (it happened to the girl from 8).
@@ -1077,6 +1128,135 @@ function doHunt(g, phase, t, allies, others, night, processed) {
   } else if (out === 'kill' && defenders.length) {
     defenders.forEach(d => { d.sanity = clamp(d.sanity - 25, 0, 100); });
     ev.text += ' ' + fill('{B} watched it happen and could do nothing.', { B: defenders[0] }, r);
+  }
+}
+
+// Small, non-lethal moments that make every Games feel different: mercy, theft, discoveries,
+// memories of home, Capitol gossip, arguments, lessons between allies.
+const HOME_MEMORY = {
+  1: 'polishing stones in the jeweller\'s shop', 2: 'the quarry at sunrise', 3: 'the hum of the factories at night', 4: 'the smell of the sea and salt on the nets',
+  5: 'the roar of the dam', 6: 'the trains shaking the windows', 7: 'pine sap on {A.his} hands', 8: 'the clatter of the looms', 9: 'wheat fields after harvest',
+  10: 'the warm breath of the cattle in winter', 11: 'climbing the orchard trees at harvest', 12: 'coal dust and the whistle at the end of a shift', 13: 'the bunker lights that never went out',
+};
+function doMoment(g, phase, t, night, allies, others, ctx, processed) {
+  const r = g.rng;
+  const o = r.pick(others.filter(x => !processed.has(x.id)));
+  const ally = allies[0];
+  const opts = [
+    ['mercy', o && !t.career && !o.career ? 1 : o && t.sanity > 60 ? 0.25 : 0],
+    ['steal', o && night && t.stats.stealth >= 6 && (o.food > 0 || o.medicine > 0 || o.weapon) ? 1 : 0],
+    ['find', 1],
+    ['memory', 0.9],
+    ['gossip', !night ? 0.8 : 0],
+    ['lesson', ally ? 0.9 : 0],
+    ['quarrel', ally ? 0.6 : 0],
+    ['scare', 0.7],
+    ['body', g.phases.some(p => p.deaths.length) && !night ? 0.5 : 0],
+    ['mockingjay', g.settings.arena === '74th' || g.settings.arena === '50th' ? 0.4 : 0.15],
+  ];
+  const kind = r.weighted(opts);
+  const c = { ...ctx, B: o || ally, C: ally, home: fill(HOME_MEMORY[t.district] || 'home', { A: t }, r) };
+  const ev = (type, text, ids, extra) => event(g, phase, type, fill(text, c, r), { ids, ...extra });
+  switch (kind) {
+    case 'mercy': {
+      processed.add(o.id);
+      t.sponsorPoints += 1; o.sanity = clamp(o.sanity + 10, 0, 100);
+      g.timeline.push({ day: g.day, text: `${t.name} spared ${o.name}` });
+      return ev('alliance', r.fresh('m-mercy', [
+        '{A} had {B} pinned and helpless, and let {B.him} go. "Not today," {A.he} said. Neither of them understood why.',
+        '{A} and {B} came face to face at the water. Both were too tired to fight. They drank on opposite banks and walked away.',
+        '{B} was crying in a hollow when {A} found {B.him}. {A} left a strip of dried meat beside {B.him} and kept walking.',
+        '{A} could have killed {B} in {B.his} sleep. {A.He} pulled the blanket back over {B.him} instead.',
+      ]), [t.id, o.id], { mercy: true });
+    }
+    case 'steal': {
+      processed.add(o.id);
+      const what = o.medicine > 0 ? 'medicine' : o.food > 0 ? 'food' : 'weapon';
+      if (what === 'medicine') { o.medicine -= 1; t.medicine += 1; }
+      else if (what === 'food') { o.food -= 1; t.food += 1; t.hunger = clamp(t.hunger - 20, 0, 100); }
+      else { const w = o.weapon; if (!t.weapon) giveWeapon(t, w); o.weapon = null; o.weaponName = ''; }
+      return ev('survival', r.fresh('m-steal', [
+        '{A} crept into {B}\'s camp while {B.he} slept and slipped away with {B.his} ' + (what === 'weapon' ? 'weapon' : what) + '. {B} would wake up to an unpleasant surprise.',
+        'In the dark, {A} lifted {B}\'s pack, took the ' + what + ', and put the pack back exactly where it had been.',
+      ]), [t.id, o.id]);
+    }
+    case 'find': {
+      const f = r.pick(['cave', 'spring', 'nest', 'cache', 'fruit']);
+      if (f === 'cave') { t.sanity = clamp(t.sanity + 10, 0, 100); t.health = clamp(t.health + 8, 0, 100); }
+      if (f === 'spring') { t.thirst = 0; t.water += 1; }
+      if (f === 'nest' || f === 'fruit') { t.hunger = clamp(t.hunger - 35, 0, 100); }
+      if (f === 'cache') { if (r.chance(0.5)) t.medicine += 1; else t.food += 2; }
+      return ev('survival', r.fresh('m-find-' + f, {
+        cave: ['{A} found a dry cave behind a curtain of vines near {loc}. For one night {A.he} slept without one eye open.', '{A} squeezed into a crack in the rocks too narrow for anyone bigger. The safest bed in the arena.'],
+        spring: ['{A} followed the sound of trickling water to a hidden spring. {A.He} drank until {A.his} stomach hurt.', 'A patch of greener moss gave it away: water, under the stones. {A} filled every container {A.he} had.'],
+        nest: ['{A} raided a nest of speckled eggs and ate them raw, shells and all.', '{A} caught a fat groosling with {A.his} bare hands. The first real meal in days.'],
+        cache: ['Wedged under a fallen log, {A} found a small pack nobody had claimed: someone from the bloodbath had dropped it running.', '{A} found a Gamemaker supply cache hidden in a hollow tree, as if someone up there wanted {A.him} to live a little longer.'],
+        fruit: ['{A} found a tree heavy with fruit {A.he} actually recognised from home, and ate until {A.he} was sick.', '{A} dug up roots that tasted like the ones in District {A.d}. {A.He} almost cried.'],
+      }[f]), [t.id]);
+    }
+    case 'memory':
+      t.sanity = clamp(t.sanity + 6, 0, 100);
+      return ev('survival', r.fresh('m-memory', [
+        'For a moment, {A} could smell {home}. Then the wind changed and it was gone.',
+        '{A} closed {A.his} eyes and thought about {home}. It helped, a little.',
+        'Something about {loc} reminded {A} of {home}. {A.He} sat there longer than was safe.',
+      ]), [t.id]);
+    case 'gossip': {
+      t.sponsorPoints += 1;
+      const n = r.int(2, 30);
+      return ev('gamemaker', r.fresh('m-gossip', [
+        'In the Capitol, the odds on {A} shortened to {n} to 1. Somebody important had just placed a very large bet.',
+        'Capitol fashion houses were selling copies of {A}\'s interview outfit. Nobody in the arena knew.',
+        'A Capitol talk show spent twenty minutes arguing about whether {A} had a secret plan. {A} was, at that moment, eating bark.',
+        'Caesar Flickerman told Panem that {A} was "the one to watch." The sponsors\' phones lit up.',
+      ]).replace('{n}', String(n)), [t.id]);
+    }
+    case 'lesson': {
+      const skill = r.pick(['survival', 'stealth', 'combat']);
+      ally.stats[skill] = clamp(ally.stats[skill] + 1, 1, 10);
+      return ev('alliance', r.fresh('m-lesson', {
+        survival: ['{A} showed {C} which plants were safe to eat and which would kill {C.him} by morning.', '{A} taught {C} to find water by following the insects.'],
+        stealth: ['{A} taught {C} to walk on the outside edges of {C.his} feet, silent on dry leaves.', '{A} showed {C} how to hide in plain sight under a layer of mud and leaves.'],
+        combat: ['{A} spent the afternoon teaching {C} where to aim a knife so it counts.', '{A} drilled {C} with sticks until {C.he} could block a real blow.'],
+      }[skill]), [t.id, ally.id]);
+    }
+    case 'quarrel':
+      t.sanity = clamp(t.sanity - 6, 0, 100); ally.sanity = clamp(ally.sanity - 6, 0, 100);
+      return ev('alliance', r.fresh('m-quarrel', [
+        '{A} and {C} argued in whispers about whether to move camp. Neither changed their mind. Neither slept.',
+        '{C} ate more than {C.his} share, and {A} noticed. Nothing was said. Everything was remembered.',
+        '{A} caught {C} looking at {A.his} weapon a little too long.',
+      ]), [t.id, ally.id]);
+    case 'scare':
+      hurt(t, r.int(3, 10));
+      t.sanity = clamp(t.sanity - 5, 0, 100);
+      return ev('survival', r.fresh('m-scare-' + (night ? 'n' : 'd'), night ? [
+        'Something huge moved past {A}\'s hiding place in the dark. In the morning there were no tracks at all.',
+        '{A} woke to find {A.his} fire scattered and {A.his} boots moved. Nothing else was missing.',
+        'A voice called {A}\'s name from the trees. It sounded exactly like someone from home.',
+      ] : [
+        '{A} slipped on wet rock near {loc} and slid twenty feet, tearing {A.his} hands open.',
+        'A snake struck at {A} from the grass and missed by an inch. {A}\'s heart didn\'t slow down for an hour.',
+        'The ground near {loc} collapsed under {A}. {A.He} scrambled out of the sinkhole with a twisted ankle.',
+      ]), [t.id]);
+    case 'body': {
+      const dead = g.tributes.filter(x => !x.alive && x.death?.day >= 1);
+      const d = r.pick(dead);
+      if (!d) return null;
+      if (!t.weapon && r.chance(0.4)) giveWeapon(t, r.pick(LOOT_WEAPONS));
+      return event(g, phase, 'survival', fill(r.fresh('m-body', [
+        '{A} found the place where {B} had died. {A.He} took what was left and didn\'t look at the ground.',
+        '{A} came across {B}\'s abandoned camp, still warm. The hovercraft had already taken {B}.',
+        '{A} found {B}\'s token in the grass, a small thing from home. {A.He} put it in {A.his} pocket without knowing why.',
+      ]), { A: t, B: d }, r), { ids: [t.id, d.id] });
+    }
+    case 'mockingjay':
+      t.sanity = clamp(t.sanity + 5, 0, 100);
+      return ev('survival', r.fresh('m-mj', [
+        '{A} whistled four notes. Across the arena, the mockingjays carried the tune from tree to tree.',
+        'A mockingjay landed near {A} and sang back the song {A.he} had been humming. {A.He} laughed for the first time in days.',
+      ]), [t.id]);
+    default: return null;
   }
 }
 

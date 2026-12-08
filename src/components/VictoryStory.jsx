@@ -83,7 +83,7 @@ export default function VictoryStory({ game, onChange, readOnly = false, onDone 
               {readOnly ? <div className="tiny text-muted-capitol">Waiting for the host to answer…</div> : (
                 <>
                   <div className="answer-grid">
-                    {Object.entries(POST_ANSWERS).filter(([k]) => k !== 'love' || canLove || nextQ.key === 'fallen').map(([k, a]) => (
+                    {Object.entries(POST_ANSWERS).filter(([k]) => k !== 'love' || canLove || nextQ.key === 'fallen' || nextQ.key === 'home').map(([k, a]) => (
                       <button key={k} className={`btn btn-sm btn-outline-gold text-start answer-btn ${defaultAnswer(g, vs[0], nextQ.key) === k ? 'suggested' : ''}`} onClick={() => answer(k)}>
                         <div className="fw-semibold">{a.label}</div><div className="tiny text-muted-capitol">{a.hint}</div>
                       </button>

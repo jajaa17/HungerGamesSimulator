@@ -16,7 +16,7 @@ test('a chronicle that starts at the 50th runs through the canon years into the 
 
 test('a forced rebellion ends the chronicle at the chosen Games', () => {
   let c = newChronicle(76); c.forceRebellionAt = 80; c.rebellionFrom = null;
-  while (!c.ended && !c.complete) c = skipYear(c);
+  while (!c.ended && !c.complete) { c = skipYear(c); c.rebellionFrom = null; c.unrest = 0; }
   assert.equal(c.ended, 'rebellion');
   assert.equal(c.history.at(-1).year, 80);
 });
@@ -58,7 +58,8 @@ test('after the failed rebellion of the 75th, District 13 falls and joins the Ga
   assert.ok(c.events.some(e => e.kind === 'd13' && e.year === 75));
 
   let d = newChronicle(50); d.rebellionFrom = null;
-  while (d.year < 76) d = skipYear(d);
+  let guard = 0;
+  while (d.year < 76 && guard++ < 40) { d = skipYear(d); d.rebellionFrom = null; d.unrest = 0; }
   assert.ok(d.events.some(e => e.kind === 'd13'));
   assert.equal(yearSettings(d).roster.filter(t => t.district === 13).length, 2);
   assert.ok(d.history.find(h => h.year === 74));
@@ -94,4 +95,17 @@ test('victors come back as veterans with traits and scars', async () => {
   const [r] = applyVeterans(c, [{ name: v.name, district: v.district, gender: v.gender, archetype: 'Fighter' }]);
   assert.deepEqual(r.traits, vet.traits);
   assert.ok(r.statBonus && typeof r.startSanity === 'number');
+});
+
+test('the rebellion builds a war: every district has a part, Snow or his heir is executed, Coin falls', async () => {
+  const { buildWar } = await import('../src/engine/war.js');
+  for (const [president, d13] of [['Coriolanus Snow', 76], ['Aurelia Vane', null]]) {
+    const c = { started: 'x', year: 90, president, district13From: d13, history: [{ year: 80, victors: [{ name: 'Test Victor', district: 4 }] }], mockingjays: [{ name: 'Jay Bird', district: 7, gender: 'Female' }], events: [{ year: 90, kind: 'rebellion' }] };
+    const w = buildWar(c);
+    assert.equal(w.districts.length, d13 ? 13 : 12);
+    assert.deepEqual([...new Set(w.districts.map(d => d.district))].sort((a, b) => a - b), Array.from({ length: d13 ? 13 : 12 }, (_, i) => i + 1));
+    assert.ok(w.execution.some(t => /shot Alma Coin|shot Coin|Coin through the heart/.test(t)));
+    assert.ok(w.execution.join(' ').includes(president.split(' ').slice(-1)[0]));
+    assert.deepEqual(buildWar(c), w, 'the same war every time');
+  }
 });

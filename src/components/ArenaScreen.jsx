@@ -17,6 +17,8 @@ const SPEEDS = [1600, 1000, 650, 380, 160];
 // Slower speeds also wait a little longer for long cards, so there is time to read them.
 const readDelay = (ev, speed) => SPEEDS[speed] + (speed <= 2 && ev ? String(ev.text).split(/\s+/).length * (3 - speed) * 18 : 0);
 
+const ARC_LABEL = { lovers: '💞 Lovers', leftBehind: '💌 Waiting at home', protector: '🛡 A promise', siblings: '🫂 Family', feud: '⚔ Feud', crush: '💗 Secret love' };
+
 export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, remote = null, profile = null, onProfile }) {
   const watching = !!remote; // a friend following the host's Games: everything comes from the host
   const g = game;
@@ -283,6 +285,7 @@ function EventCard({ e, view, g, fresh }) {
         <div className="d-flex gap-2 align-items-center mb-1 flex-wrap">
           <span className={`ev-badge ev-${e.type}`}>{BADGE_LABEL[e.type] || e.type}</span>
           {type === 'fatal' && <span className="ev-badge ev-fatal">Fatal</span>}
+          {e.arc && <span className="ev-badge ev-story">{ARC_LABEL[e.arc] || 'Story'}</span>}
           {e.hazard && <span className="tiny text-muted-capitol">{e.hazard}</span>}
         </div>
         <div className="story-line"><StoryText text={presidentize(g, e.text)} tributes={view} /></div>
