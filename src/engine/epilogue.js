@@ -180,8 +180,8 @@ export function capitolBroadcast(g) {
   const n = ordinal(g.settings.gameNumber);
   return [
     r.pick([
-      `Citizens of Panem: the ${n} Hunger Games are complete. ${names} of District ${vs[0]?.district} ${vs.length > 1 ? 'have' : 'has'} been crowned. Once again the Capitol has kept its promise of peace.`,
-      `The ${n} Hunger Games have ended in triumph for Panem. We congratulate ${names}, whose victory belongs to all of us, and above all to the Capitol that made it possible.`,
+      vs.length ? `Citizens of Panem: the ${n} Hunger Games are complete. ${names} of District ${vs[0].district} ${vs.length > 1 ? 'have' : 'has'} been crowned. Once again the Capitol has kept its promise of peace.` : `Citizens of Panem: the ${n} Hunger Games are complete. The arena has spoken. Once again the Capitol has kept its promise of peace.`,
+      `The ${n} Hunger Games have ended in triumph for Panem. We congratulate ${names || 'the arena'}, whose victory belongs to all of us, and above all to the Capitol that made it possible.`,
     ]),
     r.pick([
       'The Games are our reminder: the Dark Days must never return. The districts rose once. They will not rise again.',

@@ -20,6 +20,7 @@ export const POST_ANSWERS = {
 
 // Who mattered to the victor in the arena: an ally who died, the district partner, a promise.
 function fallenFor(g, v) {
+  if (!v) return null;
   const T = g.tributes;
   if (v.promises?.length) { const p = T.find(t => t.name === v.promises[0]); if (p && !p.alive) return p; }
   const may = v.name === 'Haymitch Abernathy' && T.find(t => t.name === 'Maysilee Donner' && !t.alive);
