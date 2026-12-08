@@ -438,7 +438,7 @@ body {
 .closeup-district { color: var(--dc); letter-spacing: .24em; filter: brightness(1.4); animation: inR .45s ease both .16s; }
 .closeup-costume { animation: rise .5s ease both .25s; }
 .drum-ring { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px; border-radius: 50%; border: 2px solid var(--dc); animation: ring .8s ease-out both; pointer-events: none; }
-@keyframes ring { from { opacity: .9; transform: scale(.5); } to { opacity: 0; transform: scale(7); } }
+@keyframes ring { from { opacity: .7; transform: scale(.5); } to { opacity: 0; transform: scale(4); } }
 .parade-finale { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 12px; background: rgba(5,5,8,0.6); }
 .finale-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 640px; }
 .finale-faces .portrait { border-radius: 50%; }
@@ -618,3 +618,11 @@ html { overflow-x: hidden; }
 .outfit-seam { background: linear-gradient(135deg, #2a2c30, #101114) !important; }
 .predict-box { max-width: 640px; margin: 0 auto; }
 .scoreboard { border-top: 1px solid rgba(212,175,55,0.2); padding-top: 4px; margin-top: 4px; }
+
+/* Close-ups on the plates during the countdown */
+.plate-closeup { position: absolute; left: 28%; top: 12%; z-index: 6; width: 44%; text-align: center; animation: punch .5s cubic-bezier(.2,.9,.3,1.2) both; }
+.plate-cu-face { width: 100% !important; height: auto !important; aspect-ratio: 1; border-radius: 14px !important; border: 2px solid var(--dc, var(--gold)) !important; box-shadow: 0 0 0 4px rgba(0,0,0,0.6), 0 0 40px color-mix(in srgb, var(--dc) 55%, transparent); object-fit: cover; }
+.plate-cu-name { margin-top: 6px; font-family: var(--display); font-size: clamp(.8rem, 3.4vw, 1.05rem); color: #fff; letter-spacing: .08em; text-shadow: 0 1px 4px #000; line-height: 1.2; }
+.plate-cu-name span { display: block; font-size: .62em; letter-spacing: .2em; color: var(--dc); filter: brightness(1.5); }
+.launch-count.small { z-index: 7; top: 88%; font-size: clamp(1.4rem, 7vw, 2.4rem); }
+.launch-stage:has(.plate-closeup) .launch-plate { opacity: .45; }

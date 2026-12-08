@@ -17,7 +17,8 @@ const SONG_END = 118;
 
 export default function ParadeShow({ game, stage }) {
   const T = game.tributes;
-  const rows = stage.events.filter(e => e.district);
+  // Only the chariots themselves: the crash and body-double cards also name a district.
+  const rows = stage.events.filter(e => e.district && e.costume !== undefined && !e.tag);
   const order = rows.flatMap(e => e.ids);
   const beat = Math.min(BEAT, (SONG_END - DRUMS) / Math.max(1, order.length));
   const closeEnd = DRUMS + order.length * beat;
@@ -69,7 +70,7 @@ export default function ParadeShow({ game, stage }) {
           if (k < 0 || k > 1) return null;
           const tr = e.ids.map(id => T[id]);
           return (
-            <div key={e.district} className={`chariot2 ${e.fire ? 'fire' : ''}`} style={{ '--dc': DISTRICTS[e.district]?.color, left: `${-25 + k * 140}%` }}>
+            <div key={`c${i}`} className={`chariot2 ${e.fire ? 'fire' : ''}`} style={{ '--dc': DISTRICTS[e.district]?.color, left: `${-25 + k * 140}%` }}>
               <div className="riders">{tr.map(x => <Portrait key={x.id} t={x} size={30} />)}</div>
               <div className="d-flex align-items-end gap-1"><div className="horse" /><div className="horse" /><div className="car">{e.district}</div></div>
             </div>
