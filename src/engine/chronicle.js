@@ -40,7 +40,7 @@ export function newChronicle(startYear = FIRST_YEAR) {
     snowDiesAfter: rand(80, 97),               // Snow never lives to see the 100th Games
     successor: SUCCESSORS[rand(0, SUCCESSORS.length - 1)],
     // Like a multiverse: only some timelines ever get their Mockingjay.
-    rebellionFrom: Math.random() < 0.35 ? rand(startYear + 2, 99) : null,
+    rebellionFrom: Math.random() < 0.08 ? rand(startYear + 2, 99) : null, // rare unless forced
     events: startYear >= FIRST_YEAR ? [{ ...D13_EVENT }] : [],
     district13From: startYear >= FIRST_YEAR ? FIRST_YEAR : null,
     // How close the districts are to rising, 0 to 100. Crushed after the failed 75th; quieter in the 50s.
@@ -222,7 +222,7 @@ function storyBeats(c, g, vs, year) {
       add('promise', `${v.name} kept the promise made to ${v.promises.join(' and ')} in the arena. On the Victory Tour, in District ${g.tributes.find(t => t.name === v.promises[0])?.district ?? v.district}, ${v.name} looked into the cameras and swore that no one else would be reaped from there. Nobody in the Capitol laughed.`);
       d += 7;
       if (!c.promise) c.promise = { by: v.name, year, to: v.promises[0] };
-      if (c.rebellionFrom == null && Math.random() < 0.45) c.rebellionFrom = Math.min(99, year + 3 + Math.floor(Math.random() * 10));
+      if (c.rebellionFrom == null && (c.unrest ?? 0) >= 45 && Math.random() < 0.02) c.rebellionFrom = Math.min(99, year + 3 + Math.floor(Math.random() * 10));
     }
   });
   if (/forced the Gamemakers to crown two victors|Nightlock gambit/.test(tl)) { d += 10; add('unrest', `Two tributes refused to kill each other and the Capitol blinked. Mockingjay pins started appearing in the markets of ${pickOne(['District 8', 'District 11', 'District 3', 'District 7'])}.`); }
@@ -236,8 +236,13 @@ function storyBeats(c, g, vs, year) {
   const before = c.unrest ?? 25;
   c.unrest = clampU(before + d);
   if (before < 70 && c.unrest >= 70) add('unrest', `Panem is close to the edge. Whippings in the squares, curfews, Peacekeepers doubled in ${pickOne(['District 11', 'District 8', 'District 12', 'District 4'])}. ${pickOne(['Somebody painted a mockingjay on the Justice Building.', 'Three fingers, raised in silence, during the anthem.'])}`);
-  // A country at boiling point finds its own date for the uprising.
-  if (c.unrest >= 75 && c.rebellionFrom == null && Math.random() < 0.3) c.rebellionFrom = Math.min(99, year + 1 + Math.floor(Math.random() * 4));
+  // The Capitol answers: crackdowns usually push a boiling country back down.
+  if (c.unrest >= 80 && Math.random() < 0.65) {
+    c.unrest = clampU(c.unrest - rand(20, 35));
+    add('unrest', `The Capitol cracked down. ${pickOne(['Public executions in three district squares.', 'Rations were cut in every district that had cheered too loudly.', 'Peacekeepers burned the Hob and the markets like it, district by district.', 'Every family who had lost a tribute was put under curfew.'])} For now, Panem went quiet again.`);
+  }
+  // A country at boiling point sometimes finds its own date for the uprising.
+  if (c.unrest >= 75 && c.rebellionFrom == null && Math.random() < 0.04) c.rebellionFrom = Math.min(99, year + 1 + Math.floor(Math.random() * 4));
 }
 
 // Between the Games: the Victory Tour, victors' fates, Gamemakers and the districts.
