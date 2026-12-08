@@ -194,7 +194,7 @@ body {
 @keyframes sealIn { 0% { opacity: 0; transform: scale(0.8); } 60% { opacity: 1; } 100% { opacity: 1; transform: scale(1); } }
 .sky-title { font-family: var(--display); letter-spacing: 0.3em; color: var(--gold-pale); text-shadow: 0 0 20px rgba(212,175,55,0.5); }
 .fallen-face { animation: projectIn 2.4s ease both; }
-.fallen-face img, .fallen-face .portrait { width: min(260px, 60vw); height: min(260px, 60vw); border-radius: 8px; box-shadow: 0 0 60px rgba(180,200,255,0.35); filter: saturate(0.6) contrast(1.1) brightness(1.05); border: 1px solid rgba(200,220,255,0.3); }
+.fallen-face .holo .portrait { width: min(240px, 56vw) !important; height: min(240px, 56vw) !important; border-radius: 8px; box-shadow: 0 0 60px rgba(180,200,255,0.35); filter: saturate(0.6) contrast(1.1) brightness(1.05); border: 1px solid rgba(200,220,255,0.3); }
 .fallen-face .holo { position: relative; display: inline-block; }
 .fallen-face .holo::after { content: ''; position: absolute; inset: 0; border-radius: 8px; background: repeating-linear-gradient(0deg, rgba(150,180,255,0.08) 0 2px, transparent 2px 4px); animation: scan 3s linear infinite; }
 @keyframes scan { to { background-position: 0 40px; } }
@@ -202,6 +202,20 @@ body {
 .fallen-name { font-family: var(--display); font-size: clamp(1.3rem, 3vw, 2rem); letter-spacing: 0.18em; color: #eaf0ff; text-shadow: 0 0 24px rgba(160,190,255,0.8); }
 .fallen-district { font-family: var(--display); letter-spacing: 0.4em; color: var(--gold); }
 .ceremony .skip { position: absolute; top: 16px; right: 16px; z-index: 3; }
+.death-plaque { display: inline-flex; align-items: center; gap: 0.55rem; margin-top: 0.6rem; max-width: min(420px, 92vw); padding: 0.4rem 0.75rem; border-radius: 10px; background: rgba(20,24,44,0.72); border: 1px solid rgba(200,220,255,0.18); text-align: left; animation: plaqueIn 0.5s 0.45s ease both; }
+.death-plaque .dp-icon { font-size: 1.25rem; line-height: 1; }
+.death-plaque .dp-how { font-family: var(--serif, serif); font-style: italic; color: #e6ecff; font-size: 0.92rem; line-height: 1.25; }
+.death-plaque .dp-meta { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; font-size: 0.72rem; color: #9aa6c8; margin-top: 2px; }
+.death-plaque .dp-killer { display: inline-flex; align-items: center; gap: 4px; color: #f0c9a0; }
+.death-plaque .dp-killer img, .death-plaque .dp-killer .portrait { width: 18px !important; height: 18px !important; border-radius: 50%; box-shadow: none; filter: none; border: 0; }
+.death-plaque .dp-d { color: var(--gold); }
+.death-plaque.compact { margin-top: 0.2rem; padding: 0.2rem 0.5rem; animation: none; }
+.death-plaque.compact .dp-how { font-size: 0.8rem; }
+@keyframes plaqueIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 576px), (max-height: 640px) {
+  .fallen-face .holo .portrait { width: min(190px, 48vw, 30vh) !important; height: min(190px, 48vw, 30vh) !important; }
+  .sky-screen { padding: 1rem; }
+}
 
 /* ===== Epilogue ===== */
 .broadcast { background: linear-gradient(135deg, rgba(155,28,28,0.35), rgba(0,0,0,0.6)), var(--panel); border: 1px solid var(--crimson); }
@@ -626,3 +640,10 @@ html { overflow-x: hidden; }
 .plate-cu-name span { display: block; font-size: .62em; letter-spacing: .2em; color: var(--dc); filter: brightness(1.5); }
 .launch-count.small { z-index: 7; top: 88%; font-size: clamp(1.4rem, 7vw, 2.4rem); }
 .launch-stage:has(.plate-closeup) .launch-plate { opacity: .45; }
+
+/* ===== Rebellion ending ===== */
+.rebellion-end .reb-in { opacity: 0; animation: rebIn 1.6s ease forwards; }
+.rebellion-end.all .reb-in { animation-duration: 0.4s; }
+@keyframes rebIn { from { opacity: 0; transform: translateY(10px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+.btn-mockingjay { box-shadow: 0 0 18px rgba(226,177,60,0.55); animation: mjGlow 2.4s ease-in-out infinite; }
+@keyframes mjGlow { 50% { box-shadow: 0 0 32px rgba(255,140,40,0.75); } }

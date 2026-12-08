@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { audio } from '../audio/audio.js';
 import { FIRST_YEAR, LAST_YEAR, quellFor, skipYear, resetChronicle, yearSettings, pastVictors } from '../engine/chronicle.js';
 import { Portrait, Seal } from './common.jsx';
 import { ordinal } from '../engine/simulation.js';
@@ -162,20 +163,31 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
 function RebellionEnding({ c, onReset }) {
   const mj = c.mockingjays || [];
   const year = c.events.find(e => e.kind === 'rebellion')?.year;
+  const [all, setAll] = useState(false);
+  // The rebellion's theme: a slow build that swells as the districts rise.
+  useEffect(() => { audio.playMusic('rebellion', { fadeMs: 2500 }); return () => audio.stopMusic(2000); }, []);
+  const d = s => ({ animationDelay: all ? '0s' : `${s}s` });
   return (
-    <div className="capitol-panel p-4 p-md-5 text-center mb-4" style={{ borderColor: '#e2b13c', background: 'linear-gradient(180deg, rgba(226,177,60,.18), rgba(0,0,0,.6))' }}>
-      <div style={{ fontSize: '3rem' }}>🕊</div>
-      <h2 className="font-display text-gold">THE MOCKINGJAY RISES</h2>
+    <div className={`capitol-panel p-4 p-md-5 text-center mb-4 rebellion-end${all ? ' all' : ''}`} onClick={() => setAll(true)} style={{ borderColor: '#e2b13c', background: 'linear-gradient(180deg, rgba(226,177,60,.18), rgba(0,0,0,.6))' }}>
+      <div className="reb-in" style={{ fontSize: '3rem', ...d(0) }}>🕊</div>
+      <h2 className="font-display text-gold reb-in" style={d(1)}>THE MOCKINGJAY RISES</h2>
       <div className="d-flex justify-content-center gap-4 my-3 flex-wrap">
         {mj.map((v, i) => (
-          <div key={i}><Portrait t={{ ...v, id: i }} size={140} round className="victor-portrait" /><div className="font-display text-gold-pale mt-2">{v.name}</div><div className="tiny text-muted-capitol">District {v.district}</div></div>
+          <div key={i} className="reb-in" style={d(2.5 + i)}><Portrait t={{ ...v, id: i }} size={140} round className="victor-portrait" /><div className="font-display text-gold-pale mt-2">{v.name}</div><div className="tiny text-muted-capitol">District {v.district}</div></div>
         ))}
       </div>
-      <p className="font-serif fs-5">After the {ordinal(year)} Games, {mj.map(v => v.name).join(' and ')} would not play the Capitol's part any longer. On the Victory Tour a crowd in District {mj[0]?.district} raised three fingers, and this time the Peacekeepers could not stop it.</p>
-      <p className="font-serif fs-5">District by district, Panem rose. The Capitol fell. President {c.president.split(' ').slice(-1)[0]} was tried in the City Circle, the same square where the tributes once rode in their chariots.</p>
-      <p className="font-serif fs-5">There would be no {ordinal(year + 1)} Hunger Games. There would never be another.</p>
-      <p className="font-display text-gold">THE GAMES ARE OVER. THIS IS THE ONLY GOOD ENDING.</p>
-      <button className="btn btn-gold mt-2" onClick={onReset}>Begin a new timeline</button>
+      <p className="font-serif fs-5 reb-in" style={d(6)}>After the {ordinal(year)} Games, {mj.map(v => v.name).join(' and ')} would not play the Capitol's part any longer. On the Victory Tour a crowd in District {mj[0]?.district} raised three fingers, and this time the Peacekeepers could not stop it.</p>
+      <p className="font-serif fs-5 reb-in" style={d(14)}>District by district, Panem rose. The Capitol fell. President {c.president.split(' ').slice(-1)[0]} was tried in the City Circle, the same square where the tributes once rode in their chariots.</p>
+      <p className="font-serif fs-5 reb-in" style={d(22)}>There would be no {ordinal(year + 1)} Hunger Games. There would never be another.</p>
+      <p className="font-display text-gold reb-in" style={d(28)}>THE GAMES ARE OVER. THIS IS THE ONLY GOOD ENDING.</p>
+      <div className="reb-in" style={d(all ? 0 : 30)}>
+        <button className="btn btn-gold mt-2" onClick={onReset}>Begin a new timeline</button>
+      </div>
+      {!all && <div className="tiny text-muted-capitol mt-2">Tap to show everything</div>}
+      <div className="d-flex justify-content-center gap-2 mt-3">
+        <button className="btn btn-sm btn-outline-gold" onClick={e => { e.stopPropagation(); audio.stopMusic(200); setTimeout(() => audio.playMusic('rebellion', { fadeMs: 800 }), 350); }}>🎵 From the start</button>
+        <button className="btn btn-sm btn-outline-gold" onClick={e => { e.stopPropagation(); audio.stopMusic(200); setTimeout(() => audio.playMusic('rebellion', { fadeMs: 800, start: 118 }), 350); }}>🔥 The uprising</button>
+      </div>
     </div>
   );
 }

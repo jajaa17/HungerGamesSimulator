@@ -150,7 +150,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
       {!readOnly && <div className="mt-4"><ShareCardButton game={g} profile={profile} /></div>}
       {!readOnly && <div className="d-flex justify-content-center gap-2 mt-4 flex-wrap">
         {chronicle && !chronicle.ended && !chronicle.complete && <button className="btn btn-gold" onClick={onChronicleNext}>Continue the Chronicle →</button>}
-        {chronicle && (chronicle.ended || chronicle.complete) && <button className="btn btn-gold" onClick={onChronicleNext}>See how the Chronicle ends →</button>}
+        {chronicle && (chronicle.ended || chronicle.complete) && <button className={`btn btn-gold${chronicle.ended === 'rebellion' ? ' btn-mockingjay' : ''}`} onClick={onChronicleNext}>{chronicle.ended === 'rebellion' ? '🕊 The Mockingjay rises →' : 'See how the Chronicle ends →'}</button>}
         <button className="btn btn-outline-gold" onClick={onReplay}>↺ Same tributes, new story</button>
         <button className="btn btn-outline-gold" onClick={onNewGame}>New Games</button>
         <button className="btn btn-outline-gold" onClick={download}>⬇ Save the story (.txt)</button>
