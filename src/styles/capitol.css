@@ -682,3 +682,12 @@ html { overflow-x: hidden; }
 .name-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .event-card .ev-badge { white-space: nowrap; }
 .feed-grid > * { min-width: 0; }
+
+/* Scroll arrows get their own gutter so they never sit on top of cards (Firefox 1920x1080 report) */
+@media (hover: hover) and (min-width: 768px) {
+  .hs-wrap { padding: 0 42px; }
+  .hs-btn.l { left: 2px; } .hs-btn.r { right: 2px; }
+}
+/* Long district industries (Peacekeepers, Technology) wrap inside the label column instead of spilling into the cards */
+.district-row .district-label { overflow-wrap: anywhere; letter-spacing: 0.04em; font-size: 0.74rem; overflow: hidden; }
+@media (min-width: 576px) { .district-row { grid-template-columns: 104px minmax(0, 1fr); } }
