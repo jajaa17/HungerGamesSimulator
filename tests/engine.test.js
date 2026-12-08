@@ -324,3 +324,17 @@ test('plot armour never stalls the Games with fated victors or Two Victors (issu
     }
   }
 });
+
+test('a night with no deaths has no Fallen ceremony, only a quiet-sky line', () => {
+  let quiet = 0;
+  for (let s = 1; s <= 30; s++) {
+    const p = PRESETS['74th'];
+    const g = createGame(structuredClone(p.tributes), { arena: p.arena }, s);
+    while (!g.finished) {
+      const ph = runNextPhase(g);
+      if (ph?.ceremony) assert.ok(ph.ceremony.fallen.length > 0);
+      if (ph?.events.some(e => e.quietSky)) { quiet++; assert.equal(ph.ceremony, undefined); }
+    }
+  }
+  assert.ok(quiet > 0);
+});

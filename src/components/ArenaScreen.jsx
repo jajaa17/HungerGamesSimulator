@@ -92,7 +92,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
       setRevealed({ phase: revealed.phase, count: current.events.length });
       return;
     }
-    if (current?.ceremony && !current.ceremonyShown) { current.ceremonyShown = true; setCeremony(current.ceremony); return; }
+    if (current?.ceremony?.fallen?.length && !current.ceremonyShown) { current.ceremonyShown = true; setCeremony(current.ceremony); return; }
     if (g.finished) { onFinish(); return; }
     const p = runNextPhase(g);
     if (!p) return;
@@ -117,7 +117,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
   // When a phase finishes revealing: open the ceremony if one is due, or keep auto-playing.
   useEffect(() => {
     if (watching || revealing || ceremony || focus || !current) return;
-    if (current.ceremony && !current.ceremonyShown) {
+    if (current.ceremony?.fallen?.length && !current.ceremonyShown) {
       const id = setTimeout(() => { current.ceremonyShown = true; setCeremony(current.ceremony); }, 900);
       return () => clearTimeout(id);
     }
@@ -164,7 +164,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
 
   const statusLabel = current ? current.label : 'The plates are rising';
   const isNight = current?.kind === 'night';
-  const nextLabel = revealing ? 'Reveal the rest' : current?.ceremony && !current.ceremonyShown ? 'The Fallen' : g.finished ? 'Crown the Victor' : `Next: ${nextStageLabel(g)}`;
+  const nextLabel = revealing ? 'Reveal the rest' : current?.ceremony?.fallen?.length && !current.ceremonyShown ? 'The Fallen' : g.finished ? 'Crown the Victor' : `Next: ${nextStageLabel(g)}`;
 
   return (
     <div className="container-xxl py-3">

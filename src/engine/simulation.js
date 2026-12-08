@@ -403,9 +403,18 @@ export function runNextPhase(g) {
   else { g.day += 1; phase = newPhase(g, 'day', `Day ${g.day}`); runDayNight(g, phase, false); g.stage = 'day'; }
   checkEnd(g, phase);
   // End of a day/night cycle (or the end of the Games): the fallen appear in the sky.
+  // A night with no cannons gets no ceremony: just the seal and the anthem, and the sky goes dark.
   if (phase.kind === 'night' || g.finished) {
-    phase.ceremony = { day: g.day, fallen: [...g.pendingFallen] };
-    g.ceremonies.push(phase.ceremony);
+    if (g.pendingFallen.length) {
+      phase.ceremony = { day: g.day, fallen: [...g.pendingFallen] };
+      g.ceremonies.push(phase.ceremony);
+    } else if (!g.finished) {
+      event(g, phase, 'survival', g.rng.pick([
+        'No cannons today. The anthem played, the seal of Panem lit the sky, and then it went dark.',
+        'The anthem rang out over the arena, but no faces followed it. Nobody had died today.',
+        'Only the seal of Panem appeared in the sky tonight. Every tribute who was alive this morning was still alive.',
+      ]), { quietSky: true });
+    }
     g.pendingFallen = [];
   }
   g.quietPhases = phase.deaths.length ? 0 : g.quietPhases + 1;
