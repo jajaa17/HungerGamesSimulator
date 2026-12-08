@@ -33,6 +33,10 @@ function HostApp() {
   const [prequelIdx, setPrequelIdx] = useState(0);
   const [saved, setSaved] = useState(() => saveSummary());
   const [toast, setToast] = useState('');
+  // A phone showing the desktop layout (Chrome's "Desktop site" is on): suggest the phone layout.
+  const [desktopOnPhone, setDesktopOnPhone] = useState(() => {
+    try { return !sessionStorage.getItem('hg-desktop-tip') && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 600 && window.innerWidth > 800; } catch { return false; }
+  });
   // Sponsor coins, achievements, the Hall of Fame and cosmetics (this browser only).
   const [profile, setProfile] = useState(() => { const p = loadProfile(); dailyBonus(p); return p; });
   const bumpProfile = () => setProfile(p => ({ ...p }));
@@ -172,6 +176,14 @@ function HostApp() {
         right={<><button className="btn btn-sm btn-outline-gold" title="Hall of Victors, achievements, wardrobe and the Daily Reaping" onClick={() => { audio.stopMusic(400); setScreen('hall'); }}>🏆 <span className="d-none d-sm-inline"><Coins n={profile.coins} /></span></button><button className={`btn btn-sm ${party ? 'btn-crimson' : 'btn-outline-gold'}`} title="Watch party: friends follow your Games live" onClick={() => setShowParty(x => !x)}>📡{party?.ready ? ` ${party.viewers}` : ''}<span className="d-none d-md-inline">{party ? '' : ' Watch party'}</span></button></>} />
       {showParty && <WatchPanel party={party} onStart={startParty} onStop={stopParty} onClose={() => setShowParty(false)} scores={scoreboard()} />}
       {toast && <div className="save-toast">{toast}</div>}
+      {desktopOnPhone && (
+        <div className="container-xl pt-2">
+          <div className="capitol-panel p-2 px-3 d-flex align-items-center gap-2 small">
+            <span className="flex-fill">📱 This phone is showing the desktop layout. For the phone layout, open Chrome's ⋮ menu and untick <b>Desktop site</b>.</span>
+            <button type="button" className="btn btn-sm btn-outline-gold" onClick={() => { sessionStorage.setItem('hg-desktop-tip', '1'); setDesktopOnPhone(false); }}>OK</button>
+          </div>
+        </div>
+      )}
       <main id="main"><Suspense fallback={<div className="text-center text-muted-capitol py-5">Loading…</div>}>
       {screen === 'hall' && <HallScreen profile={profile} onProfile={bumpProfile} onDaily={playDaily} />}
       {screen === 'setup' && !profile.daily[todayKey()] && (
