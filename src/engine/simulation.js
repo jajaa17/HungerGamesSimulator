@@ -37,6 +37,7 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
     victorCount: options.victorCount === 2 ? 2 : 1,
     plotArmour: !!options.plotArmour,
     director: !!options.director,
+    daily: options.daily || '', // the Daily Reaping's date: same seed for everyone
   };
   const tributes = roster.map((r, i) => {
     const base = ARCHETYPES[r.archetype]?.stats || ARCHETYPES.Forager.stats;
@@ -45,15 +46,16 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
       stats.combat = clamp(Math.max(stats.combat, 6) + 1, 1, 10);
       stats.survival = clamp(stats.survival + 1, 1, 10);
     }
+    Object.entries(r.statBonus || {}).forEach(([k, v]) => { if (stats[k] != null) stats[k] += v; }); // a veteran's traits and scars
     Object.keys(stats).forEach(k => { stats[k] = clamp(Math.round(stats[k]), 1, 10); });
     return {
       id: i, name: r.name || `Tribute ${i + 1}`, district: Number(r.district) || 1,
       gender: r.gender || 'Nonbinary', career: !!r.career, archetype: r.archetype || 'Forager',
       signature: r.signature || null, portrait: r.portrait || '', stats,
-      health: 100, hunger: 0, thirst: 0, sanity: 100,
+      health: 100, hunger: 0, thirst: 0, sanity: r.startSanity ?? 100, traits: r.traits || [], scars: r.scars || [],
       weapon: null, weaponName: '', food: 0, water: 0, medicine: 0, gear: [],
       alliance: null, kills: [], alive: true, status: [], sponsorPoints: r.career ? 2 : 0,
-      lastHurtBy: null, death: null, trainingScore: 0, defiance: 0, snowAttacks: 0, spared: false, defianceActs: [],
+      lastHurtBy: null, death: null, trainingScore: 0, defiance: r.traits?.includes('Defiant') ? 1 : 0, snowAttacks: 0, spared: false, defianceActs: [],
     };
   });
   const game = {
@@ -333,6 +335,9 @@ export function nextStageLabel(g) {
   return `Night ${g.day}`;
 }
 
+// Sponsor coins: the player sends a parachute; it lands at the start of the next phase.
+export function sendGift(g, target, kind) { (g.playerGifts ||= []).push({ target, kind }); }
+
 export function runNextPhase(g) {
   if (g.finished) return null;
   let phase;
@@ -604,6 +609,22 @@ function runDayNight(g, phase, night) {
     if (g.settings.fatedVictors.includes(t.id)) return;
     processed.add(t.id);
     doomDeath(g, phase, t, processed);
+  });
+
+  // 2a'. Parachutes the player paid for with sponsor coins.
+  (g.playerGifts || []).splice(0).forEach(({ target, kind }) => {
+    const t = byId(g, target);
+    if (!t?.alive) return;
+    let gift;
+    if (kind === 'medicine') { t.health = clamp(t.health + 45, 0, 100); dropStatus(t, 'infected'); dropStatus(t, 'wounded'); gift = 'Capitol medicine that closed the wound overnight'; }
+    else if (kind === 'water') { t.water += 3; t.thirst = 0; gift = 'two bottles of clean water'; }
+    else if (kind === 'weapon') { const key = t.signature || r.pick(['knives', 'spear', 'sickle', 'bow']); giveWeapon(t, key); gift = `${/knives$/.test(WEAPONS[key].name) ? 'a set of ' : /^[aeiou]/.test(WEAPONS[key].name) ? 'an ' : 'a '}${WEAPONS[key].name}`; }
+    else { t.food += 3; t.hunger = clamp(t.hunger - 45, 0, 100); gift = 'a parcel of bread, cheese and dried fruit'; }
+    t.sanity = clamp(t.sanity + 8, 0, 100);
+    event(g, phase, 'sponsor', fill(r.pick([
+      'A silver parachute with your sponsor\'s seal drifted down to {A}. Inside: {gift}.',
+      'Your gift reached {A}: {gift}, and a note that said "We\'re watching. Keep going."',
+    ]), { A: t, gift }, r), { ids: [t.id], playerGift: true });
   });
 
   // 2b. Orders from the Control Room (player as Gamemaker or President)

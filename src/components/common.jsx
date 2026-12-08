@@ -5,7 +5,7 @@ import { audio } from '../audio/audio.js';
 // No portrait (or a broken link): the Capitol seal over the tribute's district colour,
 // with the district number on a ribbon.
 const fallbackCache = new Map();
-function fallbackSvg(t, round = false) {
+export function fallbackSvg(t, round = false) {
   const d = t?.district || '?';
   const color = DISTRICTS[t?.district]?.color || '#777';
   const key = `${d}|${color}|${round}`;

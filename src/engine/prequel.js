@@ -63,6 +63,9 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
       else if (t.career && r.chance(0.8)) line = r.pick(['Before {esc} could finish reading the name, {A} shoved forward: "I volunteer!" District {d} roared. Volunteering is an honour here.', '{A} had trained since childhood for this moment. {A.He} volunteered with a grin.', 'Two hands shot up when the name was read. {A} got to the stage first.']);
       else if (r.chance(0.06)) line = 'The name read was {A.his} younger sibling\'s. {A} volunteered in a voice that barely carried.';
       else line = r.pick(['"{A}." A silence. Then {A} walked to the stage, trying not to shake.', '{A}\'s name was read. {A.His} family\'s scream carried across the square.', '{A} had {A.his} name in that ball {n} times. It only took once.', '{A} was reaped. Peacekeepers had to guide {A.him} up the steps.', '{A} stepped forward with {A.his} chin raised and {A.his} eyes dry.']);
+      if (t.scars?.length || t.traits?.length) line += t.scars?.length
+        ? r.pick([` The cameras found {A.his} ${t.scars[0]} at once; Panem remembered where {A.he} got ${t.scars[0] === 'nightmares' || t.scars[0] === 'grief' ? 'them' : 'it'}.`, ` {A.He} still carried the last Games with {A.him}: ${t.scars.join(' and ')}.`])
+        : ` Panem remembered {A.him}: ${t.traits.join(', ').toLowerCase()}.`;
       ev(reaping, fill(line, { ...ctx, n: r.int(4, 40) }, r), [t.id], { district: d });
     });
   });

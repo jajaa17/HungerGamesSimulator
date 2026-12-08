@@ -93,7 +93,7 @@ export function yearSettings(c) {
     return {
       title: preset.title, gameNumber: c.year, arena: preset.arena, hazardSets: [preset.arena], perDistrict: c.year === 50 ? 4 : 2,
       quell: null, mentors: { ...preset.mentors, ...mentorsFrom(c) }, escort: preset.escort, victorsReaped: preset.victorsReaped,
-      president: c.president, preset, presetId: preset.id, roster: questRoster(c, preset),
+      president: c.president, preset, presetId: preset.id, roster: applyVeterans(c, questRoster(c, preset)),
     };
   }
   // New Games get new arenas and new mutts, sometimes mixed with a classic from the archives.
@@ -107,7 +107,7 @@ export function yearSettings(c) {
     quell,
     mentors: mentorsFrom(c),
     president: c.president,
-    roster: randomRoster(quell?.perDistrict || 2, districtsFor(c)),
+    roster: applyVeterans(c, randomRoster(quell?.perDistrict || 2, districtsFor(c))),
     districts: districtsFor(c),
     escort: 'Effie Trinket',
   };
@@ -166,11 +166,12 @@ export function recordYear(c, g, { skipped = false } = {}) {
   const killer = [...g.tributes].sort((a, b) => b.kills.length - a.kills.length)[0];
   c.history.push({
     year: g.settings.gameNumber, title: g.settings.title, skipped,
-    victors: vs.map(v => ({ name: v.name, district: v.district, gender: v.gender, portrait: v.portrait, kills: v.kills.length, defiant: v.defiance > 0 })),
+    victors: vs.map(v => ({ name: v.name, district: v.district, gender: v.gender, portrait: v.portrait, kills: v.kills.length, defiant: v.defiance > 0, ...veteranMarks(g, v) })),
     tributes: g.tributes.length,
     note: `${killer.name} led with ${killer.kills.length} kills. ${g.timeline.find(e => /Feast/.test(e.text)) ? 'A Feast was held. ' : ''}${vs.some(v => v.defiance > 0) ? 'The victor defied the Capitol, and paid for it.' : ''}`.trim(),
   });
   const year = g.settings.gameNumber;
+  vs.forEach(v => veteranFrom(c, g, v, year));
   storyBeats(c, g, vs, year);
   // The rebellion: in a few timelines, a victor who defied the Capitol becomes the Mockingjay.
   // A broken promise or a Panem at boiling point can light it too.
@@ -290,4 +291,41 @@ function questRoster(c, preset) {
     Object.assign(slot, { name: v.name, gender: v.gender, portrait: v.portrait || '', fromChronicle: true, signature: null, stats: {}, archetype: slot.archetype });
   }));
   return roster;
+}
+
+// ---------------- Veterans: victors carry their Games with them ----------------
+// Traits (earned) and scars (kept) from a victor's Games. When the same character is
+// reaped again later in the Chronicle (a Quell of victors, or your own cast), they come
+// back changed: small stat shifts, a harder start for the haunted, and the scars on show.
+const TRAIT_BONUS = { 'Killer instinct': { combat: 1 }, Hardened: { survival: 1 }, Ghost: { stealth: 1 }, Loyal: { charisma: 1 }, Cunning: { intellect: 1 }, Defiant: {} };
+const SCAR_BONUS = { 'a limp': { stealth: -1 }, 'burn scars': { charisma: -1 }, 'a scar across the face': {}, 'a missing finger': { combat: -1 }, nightmares: {}, grief: {} };
+export function veteranMarks(g, v) {
+  const traits = [], scars = [];
+  const tl = g.timeline.map(e => e.text).join('\n');
+  if ((v.kills || []).length >= 4) traits.push('Killer instinct');
+  else if (!(v.kills || []).length) traits.push('Ghost');
+  if ((g.day || 0) >= 10) traits.push('Hardened');
+  if (tl.includes(`${v.name} saved `)) traits.push('Loyal');
+  if (v.stats?.intellect >= 8) traits.push('Cunning');
+  if (v.defiance > 0) traits.push('Defiant');
+  if ((v.health ?? 100) < 50) scars.push(['a limp', 'burn scars', 'a scar across the face', 'a missing finger'][((g.seed || 0) + (v.id || 0)) % 4]);
+  if ((v.sanity ?? 100) < 40) scars.push('nightmares');
+  if ((g.phases || []).some(p => p.events.some(e => e.goodbye && e.ids?.[1] === v.id))) scars.push('grief');
+  return { traits: traits.slice(0, 3), scars: scars.slice(0, 2) };
+}
+function veteranFrom(c, g, v, year) {
+  const m = veteranMarks(g, v);
+  const key = `${v.name}|${v.district}`;
+  const old = (c.veterans ||= {})[key] || { traits: [], scars: [], games: [] };
+  c.veterans[key] = { traits: [...new Set([...old.traits, ...m.traits])].slice(-4), scars: [...new Set([...old.scars, ...m.scars])].slice(-3), games: [...old.games, year] };
+}
+// Apply a Chronicle's veterans to a roster (by name and district).
+export function applyVeterans(c, roster) {
+  return roster.map(r => {
+    const vet = c?.veterans?.[`${r.name}|${r.district}`];
+    if (!vet) return r;
+    const statBonus = {};
+    [...vet.traits.map(x => TRAIT_BONUS[x] || {}), ...vet.scars.map(x => SCAR_BONUS[x] || {})].forEach(b => Object.entries(b).forEach(([k, n]) => { statBonus[k] = (statBonus[k] || 0) + n; }));
+    return { ...r, traits: vet.traits, scars: vet.scars, statBonus, startSanity: vet.scars.includes('nightmares') ? 75 : vet.scars.includes('grief') ? 85 : 100, veteranOf: vet.games };
+  });
 }

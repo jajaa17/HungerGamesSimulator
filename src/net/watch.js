@@ -31,8 +31,9 @@ export function roomFromUrl() {
 }
 
 export class WatchHost {
-  constructor(onStatus) {
+  constructor(onStatus, onData) {
     this.onStatus = onStatus;
+    this.onData = onData;
     this.conns = new Set();
     this.snap = null; this.ui = null;
     this.tries = 0;
@@ -52,6 +53,7 @@ export class WatchHost {
         if (this.ui) conn.send({ t: 'ui', d: this.ui });
         this.status();
       });
+      conn.on('data', m => { if (m && typeof m === 'object' && m.t !== 'snap') this.onData?.(conn.peer, m); });
       const drop = () => { this.conns.delete(conn); this.status(); };
       conn.on('close', drop); conn.on('error', drop);
     });
@@ -73,12 +75,13 @@ export function joinWatch(room, { onSnap, onUi, onStatus }) {
   let closed = false;
   let peer = null;
   let retry = 0;
+  let live = null;
   const say = s => !closed && onStatus?.(s);
   const connect = () => {
     if (closed) return;
     const conn = peer.connect(PREFIX + room, { reliable: true });
     let opened = false;
-    conn.on('open', () => { opened = true; retry = 0; say({ state: 'live' }); });
+    conn.on('open', () => { opened = true; retry = 0; live = conn; say({ state: 'live' }); });
     conn.on('data', m => {
       if (!m || typeof m !== 'object') return;
       if (m.t === 'snap') onSnap?.(m.d);
@@ -97,5 +100,5 @@ export function joinWatch(room, { onSnap, onUi, onStatus }) {
     peer.on('disconnected', () => { if (!closed) setTimeout(() => { try { peer.reconnect(); } catch { /* */ } }, 1500); });
   };
   start();
-  return { close: () => { closed = true; peer?.destroy(); } };
+  return { close: () => { closed = true; peer?.destroy(); }, send: msg => { try { if (live?.open) live.send(msg); } catch { /* */ } } };
 }
