@@ -8,6 +8,17 @@ export const TRACKS = {
   rebellion: `${base}assets/audio/rebellion-hanging-tree.mp3`,
 };
 
+// A few milliseconds of silence, used to unlock the shared music players inside the first gesture
+// (iOS only lets an element play later if it already played once during a tap).
+function silentWav() {
+  const n = 64, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, str) => [...str].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  let bin = ''; new Uint8Array(buf).forEach(b => { bin += String.fromCharCode(b); });
+  return `data:audio/wav;base64,${btoa(bin)}`;
+}
+
 class AudioManager {
   constructor() {
     this.enabled = JSON.parse(localStorage.getItem('hg-audio-enabled') ?? 'true');
@@ -18,6 +29,8 @@ class AudioManager {
     this.cannonPool = [];
     this.cannonQueue = Promise.resolve();
     this.listeners = new Set();
+    this.players = [];
+    this.pendingPreload = null;
   }
   subscribe(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit() { this.listeners.forEach(fn => fn(this)); }
@@ -25,13 +38,20 @@ class AudioManager {
   unlock() {
     if (this.unlocked) return;
     this.unlocked = true;
-    // Prime one element per track inside the user gesture.
-    Object.values(TRACKS).forEach(src => {
-      const a = new Audio(src); a.muted = true; a.preload = 'auto';
-      a.play().then(() => { a.pause(); a.currentTime = 0; }).catch(() => {});
+    // Only the cannon (100 KB) loads now. Music loads when its scene is near (preload / playMusic).
+    for (let i = 0; i < 4; i++) {
+      const a = new Audio(TRACKS.cannon); a.preload = 'auto'; this.cannonPool.push(a);
+      if (i === 0) { a.muted = true; a.play().then(() => { a.pause(); a.currentTime = 0; a.muted = false; }).catch(() => { a.muted = false; }); }
+    }
+    // Two shared music players, unlocked inside this gesture and reused for every track.
+    const silent = silentWav();
+    this.players = [0, 1].map(() => {
+      const a = new Audio(silent); a.muted = true;
+      a.play().then(() => { a.pause(); a.muted = false; }).catch(() => { a.muted = false; });
+      return a;
     });
     this.ctx();
-    for (let i = 0; i < 4; i++) { const a = new Audio(TRACKS.cannon); a.preload = 'auto'; this.cannonPool.push(a); }
+    if (this.pendingPreload) this.preload(this.pendingPreload);
     this.emit();
   }
 
@@ -109,11 +129,36 @@ class AudioManager {
     }
   }
 
+  // A free player, preferring one that already holds this track.
+  player(key) {
+    const free = this.players.filter(p => p !== this.music);
+    if (!free.length) return new Audio();
+    return free.find(p => p._src === TRACKS[key]) || free.find(p => p !== this.lastStopped) || free[0];
+  }
+  setTrack(a, key) {
+    if (a._src === TRACKS[key]) return;
+    a._src = TRACKS[key]; a.src = TRACKS[key]; a.preload = 'auto';
+    try { a.load(); } catch { /* ignore */ }
+  }
+  // Start downloading a track shortly before its scene: the parade, the first night, the rebellion.
+  preload(key) {
+    if (!TRACKS[key]) return;
+    if (!this.unlocked) { this.pendingPreload = key; return; }
+    this.pendingPreload = null;
+    if (this.musicKey === key || this.players.some(p => p._src === TRACKS[key])) return;
+    const a = this.player(key);
+    if (a !== this.music) this.setTrack(a, key);
+  }
+
   playMusic(key, { loop = false, fadeMs = 800, start = 0 } = {}) {
     if (this.musicKey === key && this.music && !this.music.paused) return;
     this.stopMusic(300);
-    const a = new Audio(TRACKS[key]);
-    a.loop = loop; a.volume = 0;
+    const a = this.player(key);
+    a._token = (a._token || 0) + 1;
+    a.pause();
+    this.setTrack(a, key);
+    a.muted = false; a.loop = loop; a.volume = 0;
+    try { a.currentTime = start || 0; } catch { /* not seekable yet */ }
     if (start) { try { a.currentTime = start; } catch { /* not seekable yet */ } a.addEventListener('loadedmetadata', () => { if (a.currentTime < start - 1) a.currentTime = start; }, { once: true }); }
     this.music = a; this.musicKey = key;
     if (!this.enabled || !this.unlocked) return;
@@ -125,12 +170,16 @@ class AudioManager {
     const a = this.music;
     this.music = null; this.musicKey = null;
     if (!a) return;
-    this.fade(a, 0, fadeMs, () => a.pause());
+    const token = a._token;
+    this.lastStopped = a;
+    this.fade(a, 0, fadeMs, () => { if (a._token === token) a.pause(); });
   }
 
   fade(a, to, ms, done) {
     const from = a.volume; const start = performance.now();
+    const id = (a._fadeId || 0) + 1; a._fadeId = id; // a newer fade on the same player wins
     const step = now => {
+      if (a._fadeId !== id) return;
       const k = Math.min(1, (now - start) / ms);
       a.volume = Math.max(0, Math.min(1, from + (to - from) * k));
       if (k < 1) requestAnimationFrame(step); else done?.();

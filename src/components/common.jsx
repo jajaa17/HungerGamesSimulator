@@ -95,7 +95,7 @@ export function AudioControls() {
         title={a.enabled ? 'Mute all sound' : 'Turn sound on'}>
         {a.enabled ? '🔊' : '🔇'}<span className="d-none d-sm-inline">{a.enabled ? ' Sound on' : ' Muted'}</span>
       </button>
-      <input type="range" className="form-range d-none d-sm-block" min="0" max="1" step="0.05" value={a.volume}
+      <input type="range" className="form-range d-none d-sm-block" aria-label="Volume" min="0" max="1" step="0.05" value={a.volume}
         onChange={e => a.setVolume(Number(e.target.value))} aria-label="Volume" />
       {!a.unlocked && a.enabled && <span className="tiny text-muted-capitol d-none d-lg-inline">Click anywhere to enable audio</span>}
     </div>
@@ -103,6 +103,12 @@ export function AudioControls() {
 }
 
 const TICKER = 'PANEM TODAY · PANEM TOMORROW · PANEM FOREVER · MAY THE ODDS BE EVER IN YOUR FAVOUR · THE CAPITOL REMEMBERS THE DARK DAYS · THE HUNGER GAMES: A REMINDER, A TRIBUTE, A CELEBRATION · ';
+
+// Makes a clickable div work from the keyboard too (Tab to it, Enter or Space to press).
+export const pressable = (fn, enabled = true) => (enabled ? {
+  role: 'button', tabIndex: 0, onClick: fn,
+  onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } },
+} : {});
 
 export function Header({ onHome, onChronicle, right }) {
   return (

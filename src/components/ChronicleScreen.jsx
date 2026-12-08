@@ -83,8 +83,8 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
 
       <div className="row g-3">
         <div className="col-lg-8">
-          <h3 className="section-title h6 mb-3">THE VICTORS</h3>
-          <div className="scroll-box scroll-thin pe-1">
+          <h2 className="section-title h6 mb-3">THE VICTORS</h2>
+          <div className="scroll-box scroll-thin pe-1" tabIndex={0} role="region" aria-label="Victors">
           {history.map((h, i) => {
             const ev = events.filter(e => e.year === h.year);
             return (
@@ -128,7 +128,7 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
             {c.forceRebellionAt != null && (
               <div className="d-flex align-items-center gap-2 mt-1">
                 <span className="small text-muted-capitol">after the Games of year</span>
-                <select className="form-select form-select-sm" style={{ width: 96 }} value={c.forceRebellionAt}
+                <select className="form-select form-select-sm" aria-label="Rebellion year" style={{ width: 96 }} value={c.forceRebellionAt}
                   onChange={e => setChronicle({ ...c, forceRebellionAt: Number(e.target.value) })}>
                   {years.map(y => <option key={y} value={y}>{y}</option>)}
                 </select>
@@ -136,13 +136,13 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
             )}
             <div className="tiny text-muted-capitol mt-1 mb-2">Leave it off and the rebellion only happens in rare timelines.</div>
             <label className="form-label small text-muted-capitol mb-1">Who becomes the Mockingjay</label>
-            <select className="form-select form-select-sm mb-2" value={mode} onChange={e => setChronicle({ ...c, mockingjayMode: e.target.value })}>
+            <select className="form-select form-select-sm mb-2" aria-label="Who becomes the Mockingjay" value={mode} onChange={e => setChronicle({ ...c, mockingjayMode: e.target.value })}>
               <option value="fate">Leave it to fate (the engine picks)</option>
               <option value="year">The victor(s) of that year</option>
               <option value="chosen" disabled={!victors.length}>A victor I choose</option>
             </select>
             {mode === 'chosen' && [0, 1].map(i => (i === 0 || pick[0]) && (
-              <select key={i} className="form-select form-select-sm mb-2" value={pick[i] || ''} onChange={e => setPick(i, e.target.value)}>
+              <select key={i} className="form-select form-select-sm mb-2" aria-label="Mockingjay victor" value={pick[i] || ''} onChange={e => setPick(i, e.target.value)}>
                 <option value="">{i === 0 ? 'Pick a victor...' : 'No second Mockingjay'}</option>
                 {victors.filter(v => i === 0 || vkey(v) !== pick[0]).map(v => <option key={vkey(v)} value={vkey(v)}>{v.name} (D{v.district}, {v.year})</option>)}
               </select>

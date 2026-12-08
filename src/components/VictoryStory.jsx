@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { buildVictory, buildParade, buildVillage, answerQuestion, closeInterview, defaultAnswer, POST_ANSWERS } from '../engine/victory.js';
 import { presidentize } from '../engine/simulation.js';
 import { DISTRICTS } from '../data/districts.js';
-import { Portrait, StoryText } from './common.jsx';
+import { Portrait, StoryText, pressable } from './common.jsx';
 import { audio } from '../audio/audio.js';
 
 const STEPS = [['recap', 'The Recap'], ['crowning', 'The Crowning'], ['interview', 'The Interview'], ['parade', 'The Victor\'s Parade'], ['village', 'Victors\' Village']];
@@ -41,7 +41,7 @@ export default function VictoryStory({ game, onChange, readOnly = false, onDone 
   return (
     <div className="capitol-panel p-3 p-md-4 mb-4 victory-story">
       <div className="stepper mb-3">
-        {STEPS.map(([k, l], i) => <div key={k} className={`step ${i === idx ? 'active' : i < idx ? 'done' : ''} ${readOnly ? '' : 'cursor-pointer'}`} onClick={() => go(i)}>{l}</div>)}
+        {STEPS.map(([k, l], i) => <div key={k} className={`step ${i === idx ? 'active' : i < idx ? 'done' : ''} ${readOnly ? '' : 'cursor-pointer'}`} {...pressable(() => go(i), !readOnly)} aria-current={i === idx ? 'step' : undefined}>{l}</div>)}
       </div>
 
       {key === 'recap' && (

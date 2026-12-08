@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Portrait, StoryText } from './common.jsx';
+import { audio } from '../audio/audio.js';
+import { Portrait, StoryText, pressable } from './common.jsx';
 import HScroll from './HScroll.jsx';
 import { DISTRICTS } from '../data/districts.js';
 import { presidentize } from '../engine/simulation.js';
@@ -13,6 +14,8 @@ export default function PrequelScreen({ game, stages, onEnterArena, initialIdx =
   // Watching a friend's Games: follow the host's stage.
   useEffect(() => { if (remoteIdx != null && remoteIdx !== idx) setIdx(Math.min(remoteIdx, stages.length - 1)); }, [remoteIdx]);
   useEffect(() => { onStage?.(idx); }, [idx]);
+  // The parade music starts downloading while the Reaping plays; the night music once the parade is on.
+  useEffect(() => { const k = stages[idx]?.key; audio.preload(k === 'reaping' || k === 'goodbyes' ? 'parade' : 'fallen'); }, [idx]);
   const [shown, setShown] = useState(0);
   const [, bump] = useState(0);
   const stage = stages[idx];
@@ -41,13 +44,13 @@ export default function PrequelScreen({ game, stages, onEnterArena, initialIdx =
     <div className="container-xl py-4">
       <div className="stepper mb-4">
         {stages.map((s, i) => (
-          <div key={s.key} className={`step ${i === idx ? 'active' : i < idx ? 'done' : ''} ${readOnly ? '' : 'cursor-pointer'}`} onClick={() => !readOnly && setIdx(i)}>{s.title.replace(' with Caesar Flickerman', '')}</div>
+          <div key={s.key} className={`step ${i === idx ? 'active' : i < idx ? 'done' : ''} ${readOnly ? '' : 'cursor-pointer'}`} {...pressable(() => setIdx(i), !readOnly)} aria-current={i === idx ? 'step' : undefined}>{s.title.replace(' with Caesar Flickerman', '')}</div>
         ))}
         <div className="step">The Arena</div>
       </div>
 
       <div className="text-center mb-4">
-        <h2 className="font-display text-gold mb-1">{stage.title}</h2>
+        <h1 className="font-display text-gold mb-1 h2">{stage.title}</h1>
         <p className="font-serif fst-italic text-gold-pale fs-5 mb-0">{presidentize(game, stage.subtitle)}</p>
       </div>
 
@@ -57,7 +60,7 @@ export default function PrequelScreen({ game, stages, onEnterArena, initialIdx =
       {stage.key === 'interviews' && <div className={readOnly ? 'watch-ro' : ''}><InterviewStage game={game} stage={stage} onChange={() => { bump(x => x + 1); onChange?.(); }} onDone={enterArena} /></div>}
 
       {!custom && <>
-      <HScroll className={stage.events.length > 6 ? 'two-rows' : 'one-row'}>
+      <HScroll className={stage.events.length > 6 ? 'two-rows' : 'one-row'} label={stage.title}>
         {stage.events.slice(0, shown).map((e, i) => {
           const people = e.ids.map(id => T[id]).filter(Boolean);
           return (

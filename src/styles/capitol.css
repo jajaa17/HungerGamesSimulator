@@ -154,7 +154,7 @@ body {
 .ev-bloodbath { background: #6d0f0f; color: #ffd2d2; }
 .ev-combat { background: #7a3a0c; color: #ffe0c2; }
 .ev-survival { background: #1f4d2e; color: #d0f5dc; }
-.ev-sponsor { background: #8a6d16; color: #fff4cc; }
+.ev-sponsor { background: #74590f; color: #fff4cc; }
 .ev-hazard { background: #4b1d6b; color: #ecd7ff; }
 .ev-gamemaker { background: #24324f; color: #d6e3ff; }
 .ev-alliance { background: #134a55; color: #cff4fb; }
@@ -661,3 +661,9 @@ html { overflow-x: hidden; }
 @keyframes rebIn { from { opacity: 0; transform: translateY(10px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 .btn-mockingjay { box-shadow: 0 0 18px rgba(226,177,60,0.55); animation: mjGlow 2.4s ease-in-out infinite; }
 @keyframes mjGlow { 50% { box-shadow: 0 0 32px rgba(255,140,40,0.75); } }
+
+/* ===== Accessibility ===== */
+[role="button"]:focus-visible, .hscroll:focus-visible, .scroll-box:focus-visible, .war-card:focus-visible { outline: 2px solid #f3d36b; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

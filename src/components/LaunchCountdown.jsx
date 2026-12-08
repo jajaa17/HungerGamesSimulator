@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Portrait, StoryText } from './common.jsx';
+import { Portrait, StoryText, pressable } from './common.jsx';
 import { ARENAS } from '../engine/hazards.js';
 import { DISTRICTS } from '../data/districts.js';
 import { audio } from '../audio/audio.js';
@@ -197,7 +197,7 @@ export default function LaunchCountdown({ game, phase, short = false, onDone, on
           {gong && stepNow < 0 && <div className="launch-wave" />}
         </div>
         {label && <div className="tiny text-gold mb-1" style={{ letterSpacing: '.2em' }}>{label}</div>}
-        <div className="font-serif fst-italic text-gold-pale launch-caption" onClick={() => !readOnly && gong && stepNow < n && setStep(s => s + 1)} role="button">
+        <div className="font-serif fst-italic text-gold-pale launch-caption" {...pressable(() => !readOnly && gong && stepNow < n && setStep(s => s + 1))} aria-label="Next moment">
           {cur ? <StoryText text={cur.text} tributes={T} />
             : gong && stepNow === -1 ? 'They run. Some toward the horn, some for the trees.'
               : gong && stepNow >= n ? `${deaths ? `${deaths} cannon${deaths > 1 ? 's' : ''} will fire when it's over.` : 'Not a single cannon. The Capitol is disappointed.'} The Games have begun.`

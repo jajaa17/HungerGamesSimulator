@@ -102,6 +102,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
   }, [ceremony, focus, launch, revealing, current, revealed, g, onFinish]);
 
   // Reveal one event at a time; each death fires the cannon and flashes the card.
+  useEffect(() => { audio.preload('fallen'); }, []);
   useEffect(() => {
     if (watching || !revealing || focus) return;
     const id = setTimeout(() => {
@@ -175,6 +176,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
       {launch && <LaunchCountdown game={g} phase={launch} short={watching ? !!remote.launch?.short : speed >= 3} onDone={watching ? null : endLaunch} onTick={setLaunchLeft} onStep={setLaunchStep} readOnly={watching} remoteLeft={watching ? remote.launch?.left ?? null : null} remoteStep={watching ? remote.launch?.step ?? null : null} />}
       {ceremony && <FallenCeremony game={g} ceremony={ceremony} onDone={watching ? null : () => { setCeremony(null); if (g.finished) onFinish(); }} speed={speed} />}
 
+      <h1 className="visually-hidden">{g.settings.title}: {statusLabel}</h1>
       <div className="capitol-panel p-3 mb-3">
         <div className="status-bar justify-content-between">
           <div className="d-flex flex-wrap gap-2 align-items-center">
@@ -188,7 +190,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
             <button className="btn btn-outline-gold d-lg-none" onClick={() => setShowTracker(s => !s)}>Tributes</button>
           </div> : <div className="d-flex flex-wrap gap-2 align-items-center">
             <label className="tiny text-muted-capitol">Speed</label>
-            <input type="range" className="form-range" style={{ width: 110 }} min="0" max="4" value={speed} onChange={e => setSpeed(Number(e.target.value))} />
+            <input type="range" className="form-range" style={{ width: 110 }} aria-label="Playback speed" min="0" max="4" value={speed} onChange={e => setSpeed(Number(e.target.value))} />
             <button className={`btn ${auto ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => { audio.unlock(); setAuto(a => !a); }}>{auto ? '❚❚ Pause' : '▶ Auto-play'}</button>
             <button className="btn btn-gold" onClick={() => { audio.unlock(); advance(); }}>{nextLabel}</button>
             {g.control?.role !== 'observer' && <button className={`btn ${showControl ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => setShowControl(s => !s)}>{g.control.role === 'president' ? '🌹 Act as President' : '🎛 Act as Gamemaker'}{g.control.queue.length ? ` (${g.control.queue.length})` : ''}</button>}
@@ -215,7 +217,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
             </div>
           )}
           {revealed.phase >= 0 && (
-            <HScroll className="phase-bar mb-2" hint={false}>
+            <HScroll className="phase-bar mb-2" hint={false} label="Days and nights">
               {g.phases.slice(0, revealed.phase + 1).map((p, pi) => {
                 const evs = pi === revealed.phase ? p.events.slice(0, revealed.count) : p.events;
                 const deaths = evs.reduce((n, e) => n + e.deaths.length, 0);
@@ -345,7 +347,7 @@ function Tracker({ g, view, filter }) {
 function TributeStrip({ view, g }) {
   const list = [...view].sort((a, b) => (b.alive - a.alive) || a.district - b.district);
   return (
-    <HScroll className="tribute-strip mb-2" hint={false}>
+    <HScroll className="tribute-strip mb-2" hint={false} label="Tributes">
       {list.map(t => {
         const h = t.alive ? g.tributes[t.id].health : 0;
         return (

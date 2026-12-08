@@ -56,14 +56,14 @@ export default function ControlRoom({ game, view, onClose, onChange }) {
       <div className="row g-2 align-items-end">
         <div className="col-md-4">
           <label className="form-label tiny text-muted-capitol mb-1">Order</label>
-          <select className="form-select form-select-sm" value={type} onChange={e => setType(e.target.value)}>
+          <select className="form-select form-select-sm" aria-label="Order type" value={type} onChange={e => setType(e.target.value)}>
             {orders.map(o => <option key={o} value={o}>{o === 'crown' && c.role === 'gamemaker' ? 'Ask the President to rig the winner' : o === 'crown' ? 'Decide the winner' : ORDER_LABEL[o]}</option>)}
           </select>
         </div>
         {type === 'hazard' && (
           <div className="col-md-4">
             <label className="form-label tiny text-muted-capitol mb-1">Hazard</label>
-            <select className="form-select form-select-sm" value={hazard} onChange={e => setHazard(e.target.value)}>
+            <select className="form-select form-select-sm" aria-label="Hazard" value={hazard} onChange={e => setHazard(e.target.value)}>
               {Object.keys(ARENAS).map(k => (
                 <optgroup key={k} label={ARENAS[k].name}>
                   {HAZARDS.filter(h => h.games === k).map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
@@ -75,7 +75,7 @@ export default function ControlRoom({ game, view, onClose, onChange }) {
         {(NEEDS_TARGET.includes(type) || type === 'hazard') && (
           <div className="col-md-4">
             <label className="form-label tiny text-muted-capitol mb-1">{type === 'hazard' ? 'Aim at (optional)' : type === 'confront' ? 'First tribute' : 'Tribute'}</label>
-            <select className="form-select form-select-sm" value={target} onChange={e => setTarget(e.target.value)}>
+            <select className="form-select form-select-sm" aria-label="Target tribute" value={target} onChange={e => setTarget(e.target.value)}>
               <option value="">{type === 'hazard' ? 'Whoever is caught' : 'Choose…'}</option>
               {alive.map(t => <option key={t.id} value={t.id}>{t.name} · D{t.district}{t.defiance ? ' · defiant' : ''}</option>)}
             </select>
@@ -84,7 +84,7 @@ export default function ControlRoom({ game, view, onClose, onChange }) {
         {type === 'confront' && (
           <div className="col-md-4">
             <label className="form-label tiny text-muted-capitol mb-1">Second tribute</label>
-            <select className="form-select form-select-sm" value={target2} onChange={e => setTarget2(e.target.value)}>
+            <select className="form-select form-select-sm" aria-label="Second tribute" value={target2} onChange={e => setTarget2(e.target.value)}>
               <option value="">Choose…</option>
               {alive.filter(t => String(t.id) !== target).map(t => <option key={t.id} value={t.id}>{t.name} · D{t.district}</option>)}
             </select>
@@ -93,7 +93,7 @@ export default function ControlRoom({ game, view, onClose, onChange }) {
         {type === 'punish' && (
           <div className="col-md-4">
             <label className="form-label tiny text-muted-capitol mb-1">District</label>
-            <select className="form-select form-select-sm" value={district} onChange={e => setDistrict(e.target.value)}>
+            <select className="form-select form-select-sm" aria-label="District" value={district} onChange={e => setDistrict(e.target.value)}>
               {[...new Set(game.tributes.map(t => t.district))].sort((a, b) => a - b).map(d => <option key={d} value={d}>District {d}</option>)}
             </select>
           </div>
