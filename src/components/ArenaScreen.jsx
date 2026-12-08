@@ -37,6 +37,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
   const [showDirector, setShowDirector] = useState(false);
   const [launch, setLaunch] = useState(null); // the bloodbath, held back while the countdown runs
   const [launchLeft, setLaunchLeft] = useState(null);
+  const [launchStep, setLaunchStep] = useState(-2);
   const lastFocus = useRef(null);
   const T = g.tributes;
 
@@ -65,7 +66,16 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
     setLaunch(p);
     onPhase?.();
   };
-  const endLaunch = () => { setLaunch(null); setRevealed({ phase: g.phases.length - 1, count: 0 }); rerender(); };
+  // The scene has already told the bloodbath, so its cards all land at once, and then the
+  // cannons fire, one for each of the dead, the way they do when the bloodbath is over.
+  const endLaunch = () => {
+    const p = g.phases[g.phases.length - 1];
+    setLaunch(null);
+    setRevealed({ phase: g.phases.length - 1, count: p.events.length });
+    const d = p.events.reduce((n, e) => n + e.deaths.length, 0);
+    if (d) { audio.cannons(d, 900); setFlash(f => f + 1); }
+    rerender();
+  };
 
   const advance = useCallback(() => {
     if (watching || ceremony || focus || launch) return;
@@ -119,8 +129,8 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
   // Host: tell anyone watching what is on screen.
   useEffect(() => {
     if (watching || !onUi) return;
-    onUi({ revealed, focusId: focus?.id ?? null, launch: launch ? { left: launchLeft, short: speed >= 3 } : null, ceremony: ceremony ? g.phases.findIndex(p => p.ceremony === ceremony) : null, finished: !!g.finished });
-  }, [revealed, focus, launch, launchLeft, ceremony]);
+    onUi({ revealed, focusId: focus?.id ?? null, launch: launch ? { left: launchLeft, step: launchStep, short: speed >= 3 } : null, ceremony: ceremony ? g.phases.findIndex(p => p.ceremony === ceremony) : null, finished: !!g.finished });
+  }, [revealed, focus, launch, launchLeft, launchStep, ceremony]);
 
   // Watching: follow the host. Cannons fire here as cards appear, just as they do for the host.
   useEffect(() => {
@@ -156,7 +166,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
       {focus && <FocusFight game={g} view={view} ev={focus} auto={auto} readOnly={watching}
         onDone={() => { if (watching) return; setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }}
         onDisable={() => { if (watching) return; setFightScenes(false); if (focus.deaths.length) audio.cannons(focus.deaths.length, 900); setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }} />}
-      {launch && <LaunchCountdown game={g} phase={launch} short={watching ? !!remote.launch?.short : speed >= 3} onDone={watching ? null : endLaunch} onTick={setLaunchLeft} readOnly={watching} remoteLeft={watching ? remote.launch?.left ?? null : null} />}
+      {launch && <LaunchCountdown game={g} phase={launch} short={watching ? !!remote.launch?.short : speed >= 3} onDone={watching ? null : endLaunch} onTick={setLaunchLeft} onStep={setLaunchStep} readOnly={watching} remoteLeft={watching ? remote.launch?.left ?? null : null} remoteStep={watching ? remote.launch?.step ?? null : null} />}
       {ceremony && <FallenCeremony game={g} ceremony={ceremony} onDone={watching ? null : () => { setCeremony(null); if (g.finished) onFinish(); }} speed={speed} />}
 
       <div className="capitol-panel p-3 mb-3">
