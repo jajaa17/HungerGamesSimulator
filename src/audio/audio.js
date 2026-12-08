@@ -5,6 +5,7 @@ export const TRACKS = {
   cannon: `${base}assets/audio/cannon.mp3`,
   fallen: `${base}assets/audio/fallen-tributes-music.mp3`,
   parade: `${base}assets/audio/chariot-parade-music.mp3`,
+  rebellion: `${base}assets/audio/rebellion-hanging-tree.mp3`,
 };
 
 class AudioManager {
