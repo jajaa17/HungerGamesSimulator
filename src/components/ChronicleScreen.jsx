@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { buildWar } from '../engine/war.js';
+import { DISTRICTS } from '../data/districts.js';
 import { audio } from '../audio/audio.js';
 import { FIRST_YEAR, LAST_YEAR, quellFor, skipYear, resetChronicle, yearSettings, pastVictors } from '../engine/chronicle.js';
 import { Portrait, Seal } from './common.jsx';
@@ -160,33 +162,76 @@ export default function ChronicleScreen({ chronicle, setChronicle, onPlayYear })
   );
 }
 
+const WAR_STEPS = [['rise', 'The Mockingjay'], ['war', 'The Districts'], ['capitol', 'The Capitol'], ['execution', 'The Execution'], ['after', 'After']];
+
 function RebellionEnding({ c, onReset }) {
   const mj = c.mockingjays || [];
-  const year = c.events.find(e => e.kind === 'rebellion')?.year;
-  const [all, setAll] = useState(false);
+  const war = useMemo(() => c.war || buildWar(c), [c]);
+  const year = war.year;
+  const [step, setStep] = useState(0);
+  const [open, setOpen] = useState(null);
   // The rebellion's theme: a slow build that swells as the districts rise.
   useEffect(() => { audio.playMusic('rebellion', { fadeMs: 2500 }); return () => audio.stopMusic(2000); }, []);
-  const d = s => ({ animationDelay: all ? '0s' : `${s}s` });
+  const key = WAR_STEPS[step][0];
+  const top = useRef(null);
+  const go = i => { setStep(i); setOpen(null); top.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const pres = (c.president || 'Coriolanus Snow').split(' ').slice(-1)[0];
   return (
-    <div className={`capitol-panel p-4 p-md-5 text-center mb-4 rebellion-end${all ? ' all' : ''}`} onClick={() => setAll(true)} style={{ borderColor: '#e2b13c', background: 'linear-gradient(180deg, rgba(226,177,60,.18), rgba(0,0,0,.6))' }}>
-      <div className="reb-in" style={{ fontSize: '3rem', ...d(0) }}>🕊</div>
-      <h2 className="font-display text-gold reb-in" style={d(1)}>THE MOCKINGJAY RISES</h2>
-      <div className="d-flex justify-content-center gap-4 my-3 flex-wrap">
-        {mj.map((v, i) => (
-          <div key={i} className="reb-in" style={d(2.5 + i)}><Portrait t={{ ...v, id: i }} size={140} round className="victor-portrait" /><div className="font-display text-gold-pale mt-2">{v.name}</div><div className="tiny text-muted-capitol">District {v.district}</div></div>
-        ))}
+    <div ref={top} className="capitol-panel p-3 p-md-4 mb-4 rebellion-end" style={{ borderColor: '#e2b13c', background: 'linear-gradient(180deg, rgba(226,177,60,.16), rgba(0,0,0,.6))' }}>
+      <div className="text-center">
+        <div style={{ fontSize: '2.2rem', lineHeight: 1 }}>🕊</div>
+        <h2 className="font-display text-gold mb-1 fs-3">THE MOCKINGJAY RISES</h2>
+        <div className="war-steps">
+          {WAR_STEPS.map(([k, l], i) => <button key={k} className={`war-step ${i === step ? 'on' : i < step ? 'done' : ''}`} onClick={() => go(i)}>{l}</button>)}
+        </div>
       </div>
-      <p className="font-serif fs-5 reb-in" style={d(6)}>After the {ordinal(year)} Games, {mj.map(v => v.name).join(' and ')} would not play the Capitol's part any longer. On the Victory Tour a crowd in District {mj[0]?.district} raised three fingers, and this time the Peacekeepers could not stop it.</p>
-      <p className="font-serif fs-5 reb-in" style={d(14)}>District by district, Panem rose. The Capitol fell. President {c.president.split(' ').slice(-1)[0]} was tried in the City Circle, the same square where the tributes once rode in their chariots.</p>
-      <p className="font-serif fs-5 reb-in" style={d(22)}>There would be no {ordinal(year + 1)} Hunger Games. There would never be another.</p>
-      <p className="font-display text-gold reb-in" style={d(28)}>THE GAMES ARE OVER. THIS IS THE ONLY GOOD ENDING.</p>
-      <div className="reb-in" style={d(all ? 0 : 30)}>
-        <button className="btn btn-gold mt-2" onClick={onReset}>Begin a new timeline</button>
+      <div key={key} className="reb-in mt-3">
+        {key === 'rise' && (
+          <div className="text-center">
+            <div className="d-flex justify-content-center gap-3 my-2 flex-wrap">
+              {mj.map((v, i) => (
+                <div key={i}><Portrait t={{ ...v, id: i }} size={110} round className="victor-portrait" /><div className="font-display text-gold-pale mt-1">{v.name}</div><div className="tiny text-muted-capitol">District {v.district}</div></div>
+              ))}
+            </div>
+            <p className="font-serif fs-5">After the {ordinal(year)} Games, {mj.map(v => v.name).join(' and ')} would not play the Capitol's part any longer. On the Victory Tour a crowd in District {mj[0]?.district} raised three fingers, and this time the Peacekeepers could not stop it.</p>
+            <p className="font-serif">{war.coinIntro}</p>
+          </div>
+        )}
+        {key === 'war' && (
+          <>
+            <p className="font-serif text-center text-gold-pale fst-italic mb-2">One by one, the districts rose. Tap a district to read its part.</p>
+            <div className="war-grid">
+              {war.districts.map((d, i) => (
+                <button key={d.district} className={`war-card ${open === i ? 'open' : ''}`} style={{ '--dc': DISTRICTS[d.district]?.color, animationDelay: `${i * 0.12}s` }} onClick={() => setOpen(open === i ? null : i)}>
+                  <div className="wc-head"><span className="wc-icon">{d.icon}</span><span className="wc-d">D{d.district}</span><span className="wc-role">{d.role}</span>{i === 0 && <span className="wc-first">first</span>}</div>
+                  {open === i && <div className="wc-text font-serif">{d.text}</div>}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {key === 'capitol' && war.capitol.map((t, i) => <p key={i} className="font-serif fs-5 reb-in" style={{ animationDelay: `${i * 1.2}s` }}>{t}</p>)}
+        {key === 'execution' && (
+          <div className="execution">
+            {war.execution.map((t, i) => <p key={i} className={`font-serif reb-in ${i === 3 ? 'fs-5 text-gold' : ''}`} style={{ animationDelay: `${i * 1.4}s` }}>{i === 3 ? '🏹 ' : ''}{t}</p>)}
+          </div>
+        )}
+        {key === 'after' && (
+          <div className="text-center">
+            {war.after.map((t, i) => <p key={i} className="font-serif fs-5 reb-in" style={{ animationDelay: `${i * 1.2}s` }}>{t}</p>)}
+            <p className="font-serif fs-5">There would be no {ordinal(year + 1)} Hunger Games. President {pres} was the last to rule over them.</p>
+            <p className="font-display text-gold">THE GAMES ARE OVER. THIS IS THE ONLY GOOD ENDING.</p>
+            <button className="btn btn-gold mt-1" onClick={onReset}>Begin a new timeline</button>
+          </div>
+        )}
       </div>
-      {!all && <div className="tiny text-muted-capitol mt-2">Tap to show everything</div>}
-      <div className="d-flex justify-content-center gap-2 mt-3">
-        <button className="btn btn-sm btn-outline-gold" onClick={e => { e.stopPropagation(); audio.stopMusic(200); setTimeout(() => audio.playMusic('rebellion', { fadeMs: 800 }), 350); }}>🎵 From the start</button>
-        <button className="btn btn-sm btn-outline-gold" onClick={e => { e.stopPropagation(); audio.stopMusic(200); setTimeout(() => audio.playMusic('rebellion', { fadeMs: 800, start: 118 }), 350); }}>🔥 The uprising</button>
+      <div className="d-flex justify-content-between align-items-center gap-2 mt-3 flex-wrap">
+        <button className="btn btn-sm btn-outline-gold" disabled={step === 0} onClick={() => go(step - 1)}>← Back</button>
+        <div className="d-flex gap-1">
+          <button className="btn btn-sm btn-outline-gold" title="Play the song from the start" onClick={() => { audio.stopMusic(200); setTimeout(() => audio.playMusic('rebellion', { fadeMs: 800 }), 350); }}>🎵</button>
+          <button className="btn btn-sm btn-outline-gold" title="Jump to the uprising" onClick={() => { audio.stopMusic(200); setTimeout(() => audio.playMusic('rebellion', { fadeMs: 800, start: 118 }), 350); }}>🔥</button>
+        </div>
+        {step < WAR_STEPS.length - 1 ? <button className="btn btn-sm btn-gold" onClick={() => go(step + 1)}>Next: {WAR_STEPS[step + 1][1]} →</button> : <span />}
       </div>
     </div>
   );

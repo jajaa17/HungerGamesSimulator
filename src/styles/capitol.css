@@ -162,6 +162,7 @@ body {
 .ev-defiance { background: #2b2b2b; color: #ffd166; border: 1px solid #ffd166; }
 .ev-fatal { background: var(--crimson-bright); color: #fff; }
 .ev-rivalry { background: #5a1f3c; color: #ffd6ea; }
+.ev-story { background: #3b1830; color: #ffc4dd; border: 1px solid rgba(255,150,200,0.35); }
 
 /* Tracker */
 .tracker { max-height: calc(100vh - 140px); overflow-y: auto; position: sticky; top: 92px; }
@@ -642,8 +643,21 @@ html { overflow-x: hidden; }
 .launch-stage:has(.plate-closeup) .launch-plate { opacity: .45; }
 
 /* ===== Rebellion ending ===== */
-.rebellion-end .reb-in { opacity: 0; animation: rebIn 1.6s ease forwards; }
-.rebellion-end.all .reb-in { animation-duration: 0.4s; }
+.rebellion-end .reb-in { opacity: 0; animation: rebIn 1.2s ease forwards; }
+.war-steps { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; margin-top: 0.4rem; }
+.war-step { background: transparent; border: 1px solid rgba(226,177,60,0.35); color: #cdb98a; border-radius: 999px; font-size: 0.72rem; padding: 2px 10px; }
+.war-step.on { background: #e2b13c; color: #1a1206; border-color: #e2b13c; }
+.war-step.done { color: #e2b13c; }
+.war-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px; }
+.war-card { min-width: 0; text-align: left; background: rgba(10,10,14,0.65); border: 1px solid rgba(255,255,255,0.08); border-left: 4px solid var(--dc); border-radius: 8px; padding: 6px 10px; color: #eee; opacity: 0; animation: rebIn 0.6s ease forwards; }
+.war-card.open { grid-column: 1 / -1; background: rgba(20,18,12,0.85); }
+.war-card .wc-head { display: flex; align-items: center; gap: 6px; }
+.war-card .wc-icon { font-size: 1.1rem; }
+.war-card .wc-d { font-family: var(--display); color: var(--dc); font-size: 0.8rem; }
+.war-card .wc-role { font-size: 0.85rem; flex: 1; min-width: 0; }
+.war-card .wc-first { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.1em; background: #e2552c; color: #fff; border-radius: 4px; padding: 1px 5px; }
+.war-card .wc-text { font-size: 0.95rem; margin-top: 4px; line-height: 1.4; color: #e8e2d0; }
+.execution p { border-left: 2px solid rgba(226,177,60,0.35); padding-left: 0.75rem; }
 @keyframes rebIn { from { opacity: 0; transform: translateY(10px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 .btn-mockingjay { box-shadow: 0 0 18px rgba(226,177,60,0.55); animation: mjGlow 2.4s ease-in-out infinite; }
 @keyframes mjGlow { 50% { box-shadow: 0 0 32px rgba(255,140,40,0.75); } }

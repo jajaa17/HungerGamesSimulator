@@ -2,6 +2,7 @@
 // interviews. Everything here feeds the arena: bonds become alliances, rivalries become
 // targets, scores and interviews earn sponsors, defiance draws President Snow's eye.
 import { fill } from './text.js';
+import { assignArcs, arcsOf } from './arcs.js';
 import { DISTRICTS } from '../data/districts.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -70,6 +71,10 @@ export function runPrequel(g, meta = {}, opts = { interactive: false }) {
     });
   });
   stages.push(reaping);
+
+  // ---------------- The Justice Building: goodbyes, and the stories this year will carry ----------------
+  const goodbyes = assignArcs(g, meta);
+  if (goodbyes.length) stages.push({ key: 'goodbyes', title: 'The Justice Building', subtitle: 'Ten minutes to say goodbye. Some of these stories will follow them into the arena.', events: goodbyes });
 
   // ---------------- The Chariot Parade ----------------
   const parade = { key: 'parade', title: 'The Tribute Parade', subtitle: 'The Capitol gets its first look at this year\'s tributes.', music: 'parade', events: [] };
@@ -303,6 +308,7 @@ export function defaultAngle(g, t) {
   if (t.name === 'Peeta Mellark' && g.tributes.some(x => x.name === 'Katniss Everdeen')) return 'lovers';
   if (t.name === 'Johanna Mason' && meta.victorsReaped) return 'defiant';
   if (t.name === 'Haymitch Abernathy' && !meta.victorsReaped) return 'badboy';
+  if (arcsOf(g, t).some(a => a.kind === 'lovers')) return 'lovers';
   const c = t.stats.charisma;
   if (t.career) return r.pick(['cocky', 'sinister', 'flirt', 'fierce']);
   if (c >= 8) return r.pick(['charming', 'witty', 'flirt']);
@@ -318,18 +324,26 @@ export function resolveInterview(g, t, angleKey = 'auto', coachKey = 'none') {
   const angle = angleKey === 'auto' || !ANGLES[angleKey] ? defaultAngle(g, t) : angleKey;
   const A = ANGLES[angle];
   const coach = COACHES[coachKey] || COACHES.none;
-  const partner = g.tributes.find(x => x.id !== t.id && x.district === t.district && x.name === 'Katniss Everdeen')
+  const myArcs = arcsOf(g, t);
+  const loverArc = myArcs.find(a => a.kind === 'lovers');
+  const partner = (loverArc && g.tributes[loverArc.ids.find(id => id !== t.id)])
+    || g.tributes.find(x => x.id !== t.id && x.district === t.district && x.name === 'Katniss Everdeen')
     || g.tributes.find(x => x.id !== t.id && x.district === t.district);
   let text;
   if (t.name === 'Peeta Mellark' && angle === 'lovers' && meta.victorsReaped) text = '{A} told Caesar that he and Katniss were already married in secret, and that there was a baby. The audience erupted against the Capitol itself. The broadcast cut away.';
   else if (t.name === 'Peeta Mellark' && angle === 'lovers') text = 'Caesar asked {A} if there was a special girl back home. {A} hesitated, then admitted it: he\'d had a crush on Katniss Everdeen his whole life. And she came here with him.';
+  else if (angle === 'lovers' && loverArc && !loverArc.canon) text = r.pick(['Caesar didn\'t even have to ask. {A} looked straight into the camera and said {B}\'s name. "We were going to get married. Now we\'re both here." Half the Capitol was in tears.', '{A} told Caesar how {A.he} and {B} met, the first kiss, the plans. "Whatever happens, I want Panem to know I love {B.him}." The audience moaned as one.']);
   else text = r.pick(A.line);
+  const home = myArcs.find(a => a.kind === 'leftBehind' && !a.sibling);
+  if (home && angle !== 'lovers' && r.chance(0.6)) text += ' ' + (home.canon && t.name === 'Haymitch Abernathy' ? 'He didn\'t say Lenore Dove\'s name. He wasn\'t going to hand it to the Capitol.' : fill(r.pick(['At the end, {A} looked into the camera and said, "{h}, I\'m coming home."', 'When Caesar asked who was waiting at home, {A} smiled for the first time all night: "{h}."']), { A: t, h: home.home }, r));
+  const ward = myArcs.find(a => a.kind === 'protector' && a.ids[0] === t.id);
+  if (ward && r.chance(0.5)) text += ' ' + fill(ward.canon ? '"And Louella?" Caesar asked. "Nobody touches her," {A} said. "She\'s with me."' : '"And {B}?" Caesar asked. "{B.He}\'s with me," {A} said, and meant it.', { A: t, B: g.tributes[ward.ids[1]] }, r);
   if (coach.line) text = fill(coach.line, { A: t }, r) + ' ' + text;
   const favored = g.settings.favoredDistricts?.includes(t.district);
   let score = t.stats.charisma * 6 + (A.fit?.includes(t.archetype) ? 14 : 0) + coach.bonus + (favored ? 22 : 0)
     + t.trainingScore * 1.5 + r.int(-20, 20) + (t.career ? 6 : 0);
   if (angle === 'sullen') score -= 22;
-  if (angle === 'lovers') score += partner ? 18 : -10;
+  if (angle === 'lovers') score += loverArc ? 26 : partner ? 18 : -10;
   if (angle === 'defiant') score += r.int(-25, 25);
   let crowd, delta;
   if (score >= 80) { crowd = 'roar'; delta = 5; }

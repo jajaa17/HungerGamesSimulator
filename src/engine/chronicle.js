@@ -6,6 +6,7 @@ import { runPrequel } from './prequel.js';
 import { randomName, randomPortrait } from '../data/names.js';
 import { ARCHETYPE_LIST, CAREER_DISTRICTS } from '../data/districts.js';
 import { PRESETS } from '../data/presets.js';
+import { buildWar } from './war.js';
 
 const KEY = 'hg-chronicle-v1';
 export const FIRST_YEAR = 76;
@@ -181,6 +182,7 @@ export function recordYear(c, g, { skipped = false } = {}) {
     c.ended = 'rebellion';
     c.mockingjays = pickMockingjays(c, vs);
     c.events.push({ year, kind: 'rebellion', text: `${c.mockingjays.map(v => v.name).join(' and ')} became the Mockingjay. The districts rose, and this time they won.` });
+    c.war = buildWar(c);
     saveChronicle(c);
     return c;
   }
@@ -297,7 +299,7 @@ function questRoster(c, preset) {
 // Traits (earned) and scars (kept) from a victor's Games. When the same character is
 // reaped again later in the Chronicle (a Quell of victors, or your own cast), they come
 // back changed: small stat shifts, a harder start for the haunted, and the scars on show.
-const TRAIT_BONUS = { 'Killer instinct': { combat: 1 }, Hardened: { survival: 1 }, Ghost: { stealth: 1 }, Loyal: { charisma: 1 }, Cunning: { intellect: 1 }, Defiant: {} };
+const TRAIT_BONUS = { 'Killer instinct': { combat: 1 }, Hardened: { survival: 1 }, Ghost: { stealth: 1 }, Loyal: { charisma: 1 }, Cunning: { intellect: 1 }, Defiant: {}, Survivor: { survival: 1 } };
 const SCAR_BONUS = { 'a limp': { stealth: -1 }, 'burn scars': { charisma: -1 }, 'a scar across the face': {}, 'a missing finger': { combat: -1 }, nightmares: {}, grief: {} };
 export function veteranMarks(g, v) {
   const traits = [], scars = [];
@@ -311,6 +313,7 @@ export function veteranMarks(g, v) {
   if ((v.health ?? 100) < 50) scars.push(['a limp', 'burn scars', 'a scar across the face', 'a missing finger'][((g.seed || 0) + (v.id || 0)) % 4]);
   if ((v.sanity ?? 100) < 40) scars.push('nightmares');
   if ((g.phases || []).some(p => p.events.some(e => e.goodbye && e.ids?.[1] === v.id))) scars.push('grief');
+  if (!traits.length && !scars.length) traits.push('Survivor');
   return { traits: traits.slice(0, 3), scars: scars.slice(0, 2) };
 }
 function veteranFrom(c, g, v, year) {

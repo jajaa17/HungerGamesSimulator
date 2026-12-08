@@ -5,6 +5,7 @@ import { makeRng } from './random.js';
 import { fill } from './text.js';
 import { ordinal } from './simulation.js';
 import { DISTRICTS } from '../data/districts.js';
+import { arcQuestion, arcAnswer, arcEnding } from './arcs.js';
 
 const nm = t => t.name.replace(/ \(unnamed\)$/, '');
 
@@ -87,6 +88,8 @@ export function buildVictory(g) {
     ? 'Caesar\'s voice dropped. "Maysilee Donner. You two were quite a team. Do you think about her?"'
     : fallen.name === 'Rue' ? 'Caesar\'s voice dropped. "The little girl from District 11. The flowers. Why did you do that?"'
       : '"We have to talk about {B}," Caesar said, and the screen behind him filled with {B.his} face.', { A: v, B: fallen }, r) });
+  const aq = arcQuestion(g, v);
+  if (aq && !(aq.arc.ids.includes(fallen?.id) && aq.arc.kind !== 'lovers')) questions.push(aq);
   questions.push({ key: 'next', caesar: r.pick(['"So what now?" Caesar asked, beaming. "What does a victor do with the rest of their life?"', '"And now you\'re going home," Caesar said. "Who\'s waiting for you?"']) });
 
   return { recap, crowning, questions, fallen: fallen?.id ?? null, forced };
@@ -123,6 +126,7 @@ const ANSWER_TEXT = {
 export function defaultAnswer(g, v, qKey) {
   const partner = g.victors.length > 1;
   if (v.defiance > 1) return 'truth';
+  if (qKey === 'home') return v.sanity < 30 ? 'numb' : 'love';
   if (partner && (qKey === 'win' || qKey === 'next')) return 'love';
   if (v.sanity < 30) return 'numb';
   if (qKey === 'fallen') return v.career ? 'grateful' : 'grief';
@@ -137,6 +141,13 @@ export function answerQuestion(g, vic, q, key) {
   const partner = g.victors[1] != null ? T[g.victors[1]] : null;
   const k = key === 'love' && !partner && q.key !== 'fallen' ? 'grief' : key;
   const C = q.fallen != null ? T[q.fallen] : v;
+  if (q.key === 'home' && q.arc) {
+    const text = arcAnswer(g, v, q, key) || fill(r.pick(ANSWER_TEXT.next[k] || ANSWER_TEXT.next.grateful), { A: v, B: partner || v }, r);
+    vic.answers = { ...(vic.answers || {}), home: key };
+    vic.lines = { ...(vic.lines || {}), home: text };
+    if (key === 'truth') v.defiance += 1;
+    return text;
+  }
   const text = fill(r.pick(ANSWER_TEXT[q.key][k]), { A: v, B: partner || v, C }, r);
   vic.answers = { ...(vic.answers || {}), [q.key]: k };
   vic.lines = { ...(vic.lines || {}), [q.key]: text };
@@ -222,7 +233,9 @@ export function buildVillage(g) {
   else if (v.career) later = fill('{A} became the face of District {A.d}\'s training academy. Every year {A.he} sent a new class of volunteers to the Capitol, and every year {A.he} told {A.self} they had chosen it.', { A: v }, r);
   else if (marked) later = fill(r.pick(['{A} never stopped being watched. But {A.he} never stopped watching, either: every Victory Tour, a few words passed quietly to victors from other districts.', 'Years later, people in District {A.d} still left small things on {A.his} doorstep: a loaf, a flower, a mockingjay drawn in chalk.']), { A: v }, r);
   else later = fill(r.pick(['Years later, {A} planted a garden behind the house in the Victors\' Village, and grew the plants that had kept {A.him} alive in the arena.', '{A} grew older in the Victors\' Village, mentoring, painting, forgetting nothing. On reaping day {A.he} always wore {A.his} district token.']), { A: v }, r);
-  out.push(later);
+  const arcLines = arcEnding(g, v);
+  if (arcLines.length) out.push(...arcLines);
+  if (!(v.name === 'Haymitch Abernathy' && arcLines.length)) out.push(later);
   out.push(r.pick(['Victors don\'t really leave the arena. They just stop being filmed in it.', 'Panem called it a happy ending. It was an ending, at least.', 'The Capitol forgot the victor by the next Games. The victor never forgot anything.']));
   return out;
 }
