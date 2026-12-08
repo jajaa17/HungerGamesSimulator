@@ -108,11 +108,12 @@ class AudioManager {
     }
   }
 
-  playMusic(key, { loop = false, fadeMs = 800 } = {}) {
+  playMusic(key, { loop = false, fadeMs = 800, start = 0 } = {}) {
     if (this.musicKey === key && this.music && !this.music.paused) return;
     this.stopMusic(300);
     const a = new Audio(TRACKS[key]);
     a.loop = loop; a.volume = 0;
+    if (start) { try { a.currentTime = start; } catch { /* not seekable yet */ } a.addEventListener('loadedmetadata', () => { if (a.currentTime < start - 1) a.currentTime = start; }, { once: true }); }
     this.music = a; this.musicKey = key;
     if (!this.enabled || !this.unlocked) return;
     a.play().catch(() => {});

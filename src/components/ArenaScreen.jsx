@@ -16,7 +16,8 @@ const SPEEDS = [1600, 1000, 650, 380, 160];
 // Slower speeds also wait a little longer for long cards, so there is time to read them.
 const readDelay = (ev, speed) => SPEEDS[speed] + (speed <= 2 && ev ? String(ev.text).split(/\s+/).length * (3 - speed) * 18 : 0);
 
-export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
+export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, remote = null }) {
+  const watching = !!remote; // a friend following the host's Games: everything comes from the host
   const g = game;
   const [, force] = useState(0);
   const rerender = () => force(x => x + 1);
@@ -27,7 +28,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
   const [flash, setFlash] = useState(0);
   const [showTracker, setShowTracker] = useState(() => window.innerWidth >= 992);
   const [filter, setFilter] = useState('all');
-  const [showControl, setShowControl] = useState(g.control?.role !== 'observer');
+  const [showControl, setShowControl] = useState(!remote && g.control?.role !== 'observer');
   const feedEnd = useRef(null);
   const touchX = useRef(null);
   const [viewPhase, setViewPhase] = useState(null); // null = follow the live phase
@@ -35,6 +36,8 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
   const [fightScenes, setFightScenes] = useState(true);
   const [showDirector, setShowDirector] = useState(false);
   const [launch, setLaunch] = useState(null); // the bloodbath, held back while the countdown runs
+  const [launchLeft, setLaunchLeft] = useState(null);
+  const lastFocus = useRef(null);
   const T = g.tributes;
 
   const current = g.phases[revealed.phase];
@@ -55,6 +58,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
   // Sixty seconds on the plates, then the gong: the bloodbath is worked out first and shown after.
   const startLaunch = () => {
     audio.unlock();
+    if (watching) return;
     if (launch || g.phases.length) return;
     const p = runNextPhase(g);
     if (!p) return;
@@ -64,7 +68,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
   const endLaunch = () => { setLaunch(null); setRevealed({ phase: g.phases.length - 1, count: 0 }); rerender(); };
 
   const advance = useCallback(() => {
-    if (ceremony || focus || launch) return;
+    if (watching || ceremony || focus || launch) return;
     if (revealed.phase < 0 && !g.phases.length) { startLaunch(); return; }
     if (revealing) { // finish this phase immediately, still firing a cannon per death
       const rest = current.events.slice(revealed.count);
@@ -84,7 +88,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
 
   // Reveal one event at a time; each death fires the cannon and flashes the card.
   useEffect(() => {
-    if (!revealing || focus) return;
+    if (watching || !revealing || focus) return;
     const id = setTimeout(() => {
       const ev = current.events[revealed.count];
       if (ev.spotlight && fightScenes && !ev.spotlightShown) { ev.spotlightShown = true; setFocus(ev); return; }
@@ -96,7 +100,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
 
   // When a phase finishes revealing: open the ceremony if one is due, or keep auto-playing.
   useEffect(() => {
-    if (revealing || ceremony || focus || !current) return;
+    if (watching || revealing || ceremony || focus || !current) return;
     if (current.ceremony && !current.ceremonyShown) {
       const id = setTimeout(() => { current.ceremonyShown = true; setCeremony(current.ceremony); }, 900);
       return () => clearTimeout(id);
@@ -111,6 +115,34 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
   }, [revealing, ceremony, focus, current, auto, speed, advance]);
 
   useEffect(() => { setViewPhase(null); }, [revealed.phase]);
+
+  // Host: tell anyone watching what is on screen.
+  useEffect(() => {
+    if (watching || !onUi) return;
+    onUi({ revealed, focusId: focus?.id ?? null, launch: launch ? { left: launchLeft, short: speed >= 3 } : null, ceremony: ceremony ? g.phases.findIndex(p => p.ceremony === ceremony) : null, finished: !!g.finished });
+  }, [revealed, focus, launch, launchLeft, ceremony]);
+
+  // Watching: follow the host. Cannons fire here as cards appear, just as they do for the host.
+  useEffect(() => {
+    if (!watching) return;
+    const rv = remote.revealed;
+    if (rv && rv.phase < g.phases.length && (rv.phase !== revealed.phase || rv.count !== revealed.count)) {
+      let deaths = 0;
+      const sum = evs => evs.filter(e => e.id !== lastFocus.current).reduce((n, e) => n + e.deaths.length, 0);
+      if (rv.phase === revealed.phase && rv.count > revealed.count) deaths = sum(g.phases[rv.phase].events.slice(revealed.count, rv.count));
+      else if (rv.phase > revealed.phase && rv.phase >= 0) deaths = sum(g.phases[rv.phase].events.slice(0, rv.count)) + (revealed.phase >= 0 && g.phases[revealed.phase] ? sum(g.phases[revealed.phase].events.slice(revealed.count)) : 0);
+      if (deaths) { audio.cannons(deaths, 900); setFlash(f => f + 1); }
+      setRevealed(rv);
+    }
+    const fid = remote.focusId;
+    if (fid != null && focus?.id !== fid) { const ev = g.phases.flatMap(p => p.events).find(e => e.id === fid); if (ev) { lastFocus.current = fid; setFocus(ev); } }
+    else if (fid == null && focus) setFocus(null);
+    if (remote.launch && !launch && g.phases[0]) setLaunch(g.phases[0]);
+    if (!remote.launch && launch) setLaunch(null);
+    const ci = remote.ceremony;
+    if (ci != null && ci >= 0 && g.phases[ci]?.ceremony) { if (!ceremony) setCeremony(g.phases[ci].ceremony); }
+    else if (ceremony) setCeremony(null);
+  }, [remote, g]);
   useEffect(() => { if (viewPhase == null && revealed.count > 1) feedEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, [revealed]);
   const shownPhase = viewPhase ?? revealed.phase;
 
@@ -121,11 +153,11 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
   return (
     <div className="container-xxl py-3">
       {flash > 0 && <div key={flash} className="screen-flash" />}
-      {focus && <FocusFight game={g} view={view} ev={focus} auto={auto}
-        onDone={() => { setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }}
-        onDisable={() => { setFightScenes(false); if (focus.deaths.length) audio.cannons(focus.deaths.length, 900); setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }} />}
-      {launch && <LaunchCountdown game={g} phase={launch} short={speed >= 3} onDone={endLaunch} />}
-      {ceremony && <FallenCeremony game={g} ceremony={ceremony} onDone={() => { setCeremony(null); if (g.finished) onFinish(); }} speed={speed} />}
+      {focus && <FocusFight game={g} view={view} ev={focus} auto={auto} readOnly={watching}
+        onDone={() => { if (watching) return; setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }}
+        onDisable={() => { if (watching) return; setFightScenes(false); if (focus.deaths.length) audio.cannons(focus.deaths.length, 900); setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }} />}
+      {launch && <LaunchCountdown game={g} phase={launch} short={watching ? !!remote.launch?.short : speed >= 3} onDone={watching ? null : endLaunch} onTick={setLaunchLeft} readOnly={watching} remoteLeft={watching ? remote.launch?.left ?? null : null} />}
+      {ceremony && <FallenCeremony game={g} ceremony={ceremony} onDone={watching ? null : () => { setCeremony(null); if (g.finished) onFinish(); }} speed={speed} />}
 
       <div className="capitol-panel p-3 mb-3">
         <div className="status-bar justify-content-between">
@@ -135,7 +167,10 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
             <span className="status-pill">❤ {aliveCount} of {T.length} alive</span>
             {g.settings.fatedVictors.length > 0 && <span className="status-pill text-gold">✦ Fated: {g.settings.fatedVictors.map(id => T[id]?.name).join(' & ')}</span>}
           </div>
-          <div className="d-flex flex-wrap gap-2 align-items-center">
+          {watching ? <div className="d-flex flex-wrap gap-2 align-items-center">
+            <span className="status-pill text-gold">📡 Watching live</span>
+            <button className="btn btn-outline-gold d-lg-none" onClick={() => setShowTracker(s => !s)}>Tributes</button>
+          </div> : <div className="d-flex flex-wrap gap-2 align-items-center">
             <label className="tiny text-muted-capitol">Speed</label>
             <input type="range" className="form-range" style={{ width: 110 }} min="0" max="4" value={speed} onChange={e => setSpeed(Number(e.target.value))} />
             <button className={`btn ${auto ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => { audio.unlock(); setAuto(a => !a); }}>{auto ? '❚❚ Pause' : '▶ Auto-play'}</button>
@@ -144,7 +179,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
             <button className="btn btn-outline-gold d-lg-none" onClick={() => setShowTracker(s => !s)}>Tributes</button>
             {g.settings.director && !g.finished && <button className={`btn ${showDirector ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => setShowDirector(s => !s)}>🎬<span className="d-none d-md-inline"> Director</span>{g.doomed?.length ? ` (${g.doomed.length})` : ''}</button>}
             {onSave && <button className="btn btn-outline-gold" title="Save and continue later" onClick={onSave}>💾<span className="d-none d-md-inline"> Save</span></button>}
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -157,7 +192,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave }) {
               <div className="font-display text-gold fs-4 mb-2">{view.filter(t => t.alive).length} tributes stand on their plates.</div>
               {T.some(t => t.death?.day === 0) && <div className="tiny text-muted-capitol mb-2">Never reached the arena: {T.filter(t => t.death?.day === 0).map(t => `${t.name} (D${t.district})`).join(', ')}</div>}
               <div className="font-serif fs-5 text-gold-pale fst-italic mb-3">“Ladies and gentlemen, let the {g.settings.title.replace(/^The /, '')} begin!”</div>
-              <button className="btn btn-crimson btn-lg" onClick={startLaunch}>Start the countdown</button>
+              {watching ? <div className="tiny text-muted-capitol">Waiting for the host to start the countdown…</div> : <button className="btn btn-crimson btn-lg" onClick={startLaunch}>Start the countdown</button>}
             </div>
           )}
           {revealed.phase >= 0 && (

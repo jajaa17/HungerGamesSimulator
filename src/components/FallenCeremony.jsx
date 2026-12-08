@@ -16,7 +16,7 @@ export default function FallenCeremony({ game, ceremony, onDone, speed = 2 }) {
 
   useEffect(() => {
     const n = fallen.length;
-    if (step > n) { onDone(); return; }
+    if (step > n) { onDone?.(); return; }
     const wait = step === -1 ? 3200 : step === n ? (n ? 2600 : 4200) : per;
     const id = setTimeout(() => setStep(s => s + 1), wait);
     return () => clearTimeout(id);
@@ -29,7 +29,7 @@ export default function FallenCeremony({ game, ceremony, onDone, speed = 2 }) {
     <div className="ceremony" onClick={e => e.stopPropagation()}>
       <div className="stars" />
       <div className="searchlight l1" /><div className="searchlight l2" /><div className="searchlight l3" />
-      <button className="btn btn-sm btn-outline-gold skip" onClick={onDone}>Skip ⏭</button>
+      {onDone && <button className="btn btn-sm btn-outline-gold skip" onClick={onDone}>Skip ⏭</button>}
       <div className="sky-screen">
         {step === -1 && (
           <div>

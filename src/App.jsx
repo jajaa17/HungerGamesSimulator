@@ -9,9 +9,16 @@ import { createGame } from './engine/simulation.js';
 import { runPrequel } from './engine/prequel.js';
 import { loadChronicle, recordYear, saveChronicle } from './engine/chronicle.js';
 import { audio } from './audio/audio.js';
-import { saveGame, loadSave, saveSummary, clearSave } from './engine/save.js';
+import { saveGame, loadSave, saveSummary, clearSave, serialize } from './engine/save.js';
+import { WatchHost, roomFromUrl } from './net/watch.js';
+import { WatchPanel, WatchView } from './components/WatchParty.jsx';
 
 export default function App() {
+  const room = React.useMemo(roomFromUrl, []);
+  return room ? <WatchView room={room} /> : <HostApp />;
+}
+
+function HostApp() {
   const [screen, setScreen] = useState('setup');
   const [setup, setSetup] = useState(null); // last setup, for replays
   const [game, setGame] = useState(null);
@@ -24,9 +31,28 @@ export default function App() {
   const [toast, setToast] = useState('');
 
   // Save & continue. Saved automatically at every step, and by the Save button.
+  // Watch party: friends follow along. The story goes out as a snapshot whenever it moves on.
+  const hostRef = useRef(null);
+  const [party, setParty] = useState(null);
+  const [showParty, setShowParty] = useState(false);
+  const [arenaUi, setArenaUi] = useState(null);
+  const shareSnap = st => { if (hostRef.current && st.game) hostRef.current.setSnap(serialize({ game: st.game, stages: st.stages, screen: st.screen, prequelIdx: st.prequelIdx })); };
+  const startParty = () => {
+    hostRef.current?.close();
+    hostRef.current = new WatchHost(st => setParty({ ...st }));
+    setParty({ ready: false, viewers: 0 });
+    if (game) shareSnap({ game, stages, screen, prequelIdx });
+    hostRef.current.setUi({ screen, prequelIdx, arena: arenaUi });
+  };
+  const stopParty = () => { hostRef.current?.close(); hostRef.current = null; setParty(null); };
+  useEffect(() => { hostRef.current?.setUi({ screen, prequelIdx, arena: screen === 'arena' ? arenaUi : null }); }, [screen, prequelIdx, arenaUi]);
+  useEffect(() => () => hostRef.current?.close(), []);
+
   const persist = (over = {}, manual = false) => {
     if (!game && !over.game) return;
-    const ok = saveGame({ game, stages, screen, setup, yearMode, prequelIdx, recorded: recorded.current, ...over });
+    const state = { game, stages, screen, setup, yearMode, prequelIdx, recorded: recorded.current, ...over };
+    shareSnap(state);
+    const ok = saveGame(state);
     setSaved(saveSummary());
     if (manual) { setToast(ok ? 'Saved in this browser. Continue any time from the home screen.' : 'Could not save: this browser\'s storage is full.'); setTimeout(() => setToast(''), 3500); }
   };
@@ -86,7 +112,8 @@ export default function App() {
   return (
     <>
       <Header onHome={home} onChronicle={() => { audio.stopMusic(400); setScreen('chronicle'); }}
-        right={game && screen !== 'arena' && screen !== 'setup' ? null : null} />
+        right={<button className={`btn btn-sm ${party ? 'btn-crimson' : 'btn-outline-gold'}`} title="Watch party: friends follow your Games live" onClick={() => setShowParty(x => !x)}>📡{party?.ready ? ` ${party.viewers}` : ''}<span className="d-none d-md-inline">{party ? '' : ' Watch party'}</span></button>} />
+      {showParty && <WatchPanel party={party} onStart={startParty} onStop={stopParty} onClose={() => setShowParty(false)} />}
       {toast && <div className="save-toast">{toast}</div>}
       {screen === 'setup' && saved && (
         <div className="container-xl pt-3">
@@ -105,13 +132,13 @@ export default function App() {
       )}
       {screen === 'setup' && <SetupScreen key="setup" initial={setup && !yearMode ? setup : null} onStart={start} />}
       {screen === 'setup-year' && <SetupScreen key={`year-${yearMode?.gameNumber}`} initial={setup} chronicleYear={yearMode?.gameNumber} onStart={start} />}
-      {screen === 'prequel' && game && <PrequelScreen game={game} stages={stages} initialIdx={prequelIdx} onStage={setPrequelIdx} onSave={() => persist({}, true)} onEnterArena={() => setScreen('arena')} />}
-      {screen === 'arena' && game && <ArenaScreen key={game.seed} game={game} onFinish={finish} onPhase={() => persist()} onSave={() => persist({}, true)} />}
+      {screen === 'prequel' && game && <PrequelScreen game={game} stages={stages} initialIdx={prequelIdx} onStage={setPrequelIdx} onSave={() => persist({}, true)} onChange={() => persist()} onEnterArena={() => setScreen('arena')} />}
+      {screen === 'arena' && game && <ArenaScreen key={game.seed} game={game} onFinish={finish} onPhase={() => persist()} onSave={() => persist({}, true)} onUi={setArenaUi} />}
       {screen === 'epilogue' && game && (
         <EpilogueScreen game={game} chronicle={yearMode ? chronicle : null}
           onChronicleNext={() => { setYearMode(null); setScreen('chronicle'); }}
           onReplay={() => { if (yearMode) { setYearMode(null); setScreen('chronicle'); } else start(setup); }}
-          onNewGame={home} />
+          onNewGame={home} onChange={() => persist()} />
       )}
       {screen === 'chronicle' && <ChronicleScreen chronicle={chronicle} setChronicle={setChronicle} onPlayYear={playYear} />}
       <footer className="text-center tiny text-muted-capitol py-4">

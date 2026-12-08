@@ -271,3 +271,29 @@ test('rare deaths before the arena: parade, training, illness and the launch-pla
   assert.equal(g.tributes[bb.plateMine.id].alive, false);
   assert.ok(bb.events.some(e => e.deaths.includes(bb.plateMine.id)));
 });
+
+test('after the Games: recap, crowning, Caesar\'s interview, parade and Victors\' Village', async () => {
+  const V = await import('../src/engine/victory.js');
+  const keys = Object.keys(V.POST_ANSWERS);
+  for (const id of ['74th', '50th', '75th']) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { g } = play(id, seed);
+      const story = V.buildVictory(g);
+      assert.ok(story.recap.reel.length >= 1 && story.questions.length >= 2);
+      const vic = (g.victory = { idx: 0 });
+      story.questions.forEach((q, i) => V.answerQuestion(g, vic, q, keys[(seed + i) % keys.length]));
+      const verdict = V.closeInterview(g, vic);
+      assert.ok(verdict.lines.length >= 1);
+      const all = [story.recap.intro, story.recap.outro, ...story.recap.reel.map(x => x.text), ...story.crowning.lines, ...story.questions.map(q => q.caesar), ...Object.values(vic.lines), ...verdict.lines, ...V.buildParade(g), ...V.buildVillage(g)].join(' ');
+      assert.ok(!/undefined|NaN|\{[A-Z]/.test(all), all.match(/.{40}(undefined|NaN|\{[A-Z]).{20}/)?.[0]);
+    }
+  }
+  // Telling the truth marks the victor; Haymitch's village line keeps his promise
+  const { g } = play('50th', 3);
+  const v = g.tributes[g.victors[0]];
+  const before = v.defiance;
+  const vic = (g.victory = {});
+  V.buildVictory(g).questions.forEach(q => V.answerQuestion(g, vic, q, 'truth'));
+  V.closeInterview(g, vic);
+  assert.equal(v.defiance, before + 1);
+});

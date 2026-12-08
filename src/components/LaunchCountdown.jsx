@@ -7,7 +7,7 @@ import { audio } from '../audio/audio.js';
 // The launch: sixty seconds on the metal plates around the Cornucopia, then the gong.
 // `phase` is the bloodbath that is about to be shown; if someone steps off their plate
 // early (phase.plateMine) it happens here, at that second.
-export default function LaunchCountdown({ game, phase, short = false, onDone }) {
+export default function LaunchCountdown({ game, phase, short = false, onDone, onTick, readOnly = false, remoteLeft = null }) {
   const g = game;
   const T = g.tributes;
   const onPlates = useMemo(() => T.filter(t => !(t.death && t.death.day === 0)), [T]);
@@ -17,6 +17,15 @@ export default function LaunchCountdown({ game, phase, short = false, onDone }) 
   const [boom, setBoom] = useState(false);
   const [caption, setCaption] = useState(`“Ladies and gentlemen, let the ${g.settings.title.replace(/^The /, '')} begin!”`);
   const done = useRef(false);
+  useEffect(() => { onTick?.(left); }, [left]);
+  // Watching: follow the host's clock if it jumps (skips, or a late join).
+  useEffect(() => {
+    if (remoteLeft == null || gong) return;
+    if (Math.abs(remoteLeft - left) > 1) {
+      if (mine && !boom && remoteLeft < mine.at) { setBoom(true); audio.cannon(); setCaption(`${T[mine.id].name.replace(/ \(unnamed\)$/, '')} stepped off the plate. The mine went off.`); }
+      setLeft(remoteLeft);
+    }
+  }, [remoteLeft]);
 
   // Little moments on the plates, from who is actually standing there.
   const beats = useMemo(() => {
@@ -56,7 +65,7 @@ export default function LaunchCountdown({ game, phase, short = false, onDone }) 
   // After the gong, let it ring for a moment, then the bloodbath.
   useEffect(() => {
     if (!gong) return;
-    const id = setTimeout(() => { if (!done.current) { done.current = true; onDone(); } }, 2200);
+    const id = setTimeout(() => { if (!done.current) { done.current = true; onDone?.(); } }, 2200);
     return () => clearTimeout(id);
   }, [gong]);
 
@@ -88,7 +97,7 @@ export default function LaunchCountdown({ game, phase, short = false, onDone }) 
           {gong && <div className="launch-wave" />}
         </div>
         <div className="font-serif fst-italic text-gold-pale launch-caption">{caption}</div>
-        {!gong && (
+        {!gong && !readOnly && (
           <div className="d-flex justify-content-center gap-2 mt-2 flex-wrap">
             {left > 10 && <button className="btn btn-sm btn-outline-gold" onClick={() => { if (mine && mine.at > 10 && !boom) { setBoom(true); audio.cannon(); setCaption(`${T[mine.id].name.replace(/ \(unnamed\)$/, '')} stepped off the plate. The mine went off.`); } setLeft(10); }}>Skip to the last 10</button>}
             <button className="btn btn-sm btn-crimson" onClick={() => setLeft(0)}>Sound the gong now</button>

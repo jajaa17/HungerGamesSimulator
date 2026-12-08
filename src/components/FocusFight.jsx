@@ -5,7 +5,7 @@ import { DISTRICTS } from '../data/districts.js';
 import { audio } from '../audio/audio.js';
 
 // A main character's one-on-one fight: the arena falls away and only the two of them remain.
-export default function FocusFight({ game, view, ev, auto, onDone, onDisable }) {
+export default function FocusFight({ game, view, ev, auto, onDone, onDisable, readOnly = false }) {
   const T = game.tributes;
   const chips = view || T; // what the viewer has seen so far: no spoilers in the name chips
   const s = ev.spotlight;
@@ -50,8 +50,9 @@ export default function FocusFight({ game, view, ev, auto, onDone, onDisable }) 
         <div className="d-flex gap-2 justify-content-center flex-wrap mt-2">
           {!done && <button className="btn btn-outline-gold btn-sm" onClick={() => setN(x => x + 1)}>Next ›</button>}
           {!done && <button className="btn btn-link btn-sm text-muted-capitol" onClick={() => setN(steps.length)}>Skip to the outcome</button>}
-          {done && <button className="btn btn-gold" onClick={onDone}>{auto ? 'Back to the arena (auto-play resumes)' : 'Back to the arena'}</button>}
-          <button className="btn btn-link btn-sm text-muted-capitol" onClick={onDisable}>Stop showing fight scenes</button>
+          {done && !readOnly && <button className="btn btn-gold" onClick={onDone}>{auto ? 'Back to the arena (auto-play resumes)' : 'Back to the arena'}</button>}
+          {done && readOnly && <div className="tiny text-muted-capitol">The host will take everyone back to the arena.</div>}
+          {!readOnly && <button className="btn btn-link btn-sm text-muted-capitol" onClick={onDisable}>Stop showing fight scenes</button>}
         </div>
       </div>
     </div>
