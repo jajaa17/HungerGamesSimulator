@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Portrait, StoryText } from './common.jsx';
+import { Portrait, StoryText, pressable } from './common.jsx';
 import { presidentize } from '../engine/simulation.js';
 import { DISTRICTS } from '../data/districts.js';
 import { audio } from '../audio/audio.js';
@@ -42,7 +42,7 @@ export default function FocusFight({ game, view, ev, auto, onDone, onDisable, re
           <div className="focus-vs">VS</div>
           {side(b, a)}
         </div>
-        <div className="focus-text" onClick={() => !done && setN(x => x + 1)} role="button" title="Tap to continue">
+        <div className="focus-text" {...pressable(() => !done && setN(x => x + 1))} title="Tap to continue">
           {steps.slice(0, n).map((x, i) => (
             <p key={i} className={`story-line fade-in ${i === steps.length - 1 && done ? 'focus-outcome' : ''}`}><StoryText text={presidentize(game, x)} tributes={chips} /></p>
           ))}

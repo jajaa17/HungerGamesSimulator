@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Header } from './common.jsx';
-import PrequelScreen from './PrequelScreen.jsx';
-import ArenaScreen from './ArenaScreen.jsx';
-import EpilogueScreen from './EpilogueScreen.jsx';
+const PrequelScreen = lazy(() => import('./PrequelScreen.jsx'));
+const ArenaScreen = lazy(() => import('./ArenaScreen.jsx'));
+const EpilogueScreen = lazy(() => import('./EpilogueScreen.jsx'));
 import { joinWatch } from '../net/watch.js';
 import { deserialize } from '../engine/save.js';
 import { audio } from '../audio/audio.js';
@@ -87,7 +87,7 @@ function PredictBox({ g, ui, send }) {
         : !between ? <div className="tiny text-muted-capitol mt-1">Guesses open when this phase is over.</div>
           : (
             <div className="d-flex gap-2 flex-wrap mt-1">
-              {!localStorage.getItem('hg-watch-name') && <input className="form-control form-control-sm" style={{ maxWidth: 140 }} placeholder="Your name" value={name} onChange={e => setName(e.target.value)} maxLength={20} />}
+              {!localStorage.getItem('hg-watch-name') && <input className="form-control form-control-sm" style={{ maxWidth: 140 }} aria-label="Your name" placeholder="Your name" value={name} onChange={e => setName(e.target.value)} maxLength={20} />}
               <select className="form-select form-select-sm" style={{ flex: '1 1 160px', minWidth: 0 }} value={pick} onChange={e => setPick(e.target.value)} aria-label="Who dies next">
                 <option value="">Pick a tribute…</option>
                 {live.map(t => <option key={t.id} value={t.id}>{t.name} (D{t.district})</option>)}
@@ -127,6 +127,7 @@ export function WatchView({ room }) {
         <span className={`watch-dot ${status.state === 'live' ? 'on' : ''}`} /> 📡 Watch party <b>{room}</b> · {label}
         {!sound && <button className="btn btn-sm btn-gold ms-2" onClick={() => { audio.unlock(); setSound(true); }}>🔊 Tap for sound</button>}
       </div>
+      <main id="main"><Suspense fallback={<div className="text-center text-muted-capitol py-5">Loading…</div>}>
       {!g || !['prequel', 'arena', 'epilogue'].includes(screen) ? (
         <div className="container-xl py-5 text-center">
           <div className="capitol-panel p-4 d-inline-block">
@@ -144,6 +145,7 @@ export function WatchView({ room }) {
       ) : (
         <EpilogueScreen key={`e${g.seed}`} game={g} readOnly />
       )}
+      </Suspense></main>
     </>
   );
 }

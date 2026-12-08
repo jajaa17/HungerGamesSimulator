@@ -3,28 +3,53 @@ import { PRESETS } from '../data/presets.js';
 import { DISTRICTS, DISTRICT_IDS, ARCHETYPE_LIST, GENDERS, CAREER_DISTRICTS } from '../data/districts.js';
 import { randomName, randomPortrait } from '../data/names.js';
 import { ARENAS } from '../engine/hazards.js';
-import { Portrait, Seal } from './common.jsx';
+import { Portrait, Seal, pressable } from './common.jsx';
 import HScroll from './HScroll.jsx';
 
 const ROMAN = { '50th': 'L', '74th': 'LXXIV', '75th': 'LXXV', custom: '✦' };
 const INTENSITIES = [['off', 'Off'], ['low', 'Low'], ['standard', 'Standard'], ['brutal', 'Brutal']];
+
+// Older exports and hand-written files: keep what makes sense, fill in the rest.
+export function normaliseTribute(t, i) {
+  const district = Math.min(13, Math.max(1, Math.round(Number(t?.district)) || 1));
+  const gender = GENDERS.includes(t?.gender) ? t.gender : 'Female';
+  const stats = {};
+  if (t?.stats && typeof t.stats === 'object') Object.entries(t.stats).forEach(([k, v]) => { if (['combat', 'stealth', 'survival', 'intellect', 'charisma'].includes(k) && Number.isFinite(Number(v))) stats[k] = Number(v); });
+  return {
+    name: typeof t?.name === 'string' && t.name.trim() ? t.name.slice(0, 60) : `Tribute ${i + 1}`,
+    district, gender, career: typeof t?.career === 'boolean' ? t.career : CAREER_DISTRICTS.includes(district),
+    archetype: ARCHETYPE_LIST.includes(t?.archetype) ? t.archetype : 'Forager',
+    signature: typeof t?.signature === 'string' ? t.signature : null,
+    portrait: typeof t?.portrait === 'string' ? t.portrait : '', stats,
+  };
+}
+function presetSettings(p) {
+  return { title: p.title, gameNumber: p.gameNumber, arena: p.arena, hazardSets: [p.arena], intensity: 'standard', ruleChange: !!p.ruleChange, sponsors: true,
+    headGamemaker: p.headGamemaker || '', president: 'Coriolanus Snow', controlRole: 'observer' };
+}
+export function mergeSettings(d) {
+  const base = presetSettings(PRESETS.custom || PRESETS['74th']);
+  const s = d && typeof d === 'object' ? d : {};
+  const arena = ARENAS[s.arena] ? s.arena : base.arena;
+  const sets = Array.isArray(s.hazardSets) ? s.hazardSets.filter(k => ARENAS[k]) : [];
+  return { ...base, ...s, arena, hazardSets: sets.length ? sets : [arena], title: typeof s.title === 'string' ? s.title : base.title,
+    gameNumber: Number(s.gameNumber) || base.gameNumber, intensity: INTENSITIES.some(([k]) => k === s.intensity) ? s.intensity : 'standard',
+    favoredDistricts: Array.isArray(s.favoredDistricts) ? s.favoredDistricts.map(Number).filter(Boolean) : [], victorCount: s.victorCount === 2 ? 2 : 1 };
+}
 
 export const cloneRoster = list => list.map(t => ({ ...t, stats: { ...(t.stats || {}) } }));
 
 export default function SetupScreen({ initial, chronicleYear, onStart }) {
   const [presetId, setPresetId] = useState(initial?.presetId || '74th');
   const [roster, setRoster] = useState(() => initial?.roster || cloneRoster(PRESETS['74th'].tributes));
-  const [settings, setSettings] = useState(() => initial?.settings || presetSettings(PRESETS['74th']));
+  const [settings, setSettings] = useState(() => (initial?.settings ? { ...mergeSettings(initial.settings), ...initial.settings, hazardSets: mergeSettings(initial.settings).hazardSets } : presetSettings(PRESETS['74th'])));
   const [fated, setFated] = useState(() => (Array.isArray(initial?.fated) ? initial.fated : []));
   const [mains, setMains] = useState(() => (Array.isArray(initial?.settings?.mainCharacters) ? initial.settings.mainCharacters : []));
   const [filter, setFilter] = useState('');
   const [moreOpen, setMoreOpen] = useState(() => window.innerWidth >= 992);
   const fileRef = useRef(null);
+  const [toast, setToast] = useState('');
 
-  function presetSettings(p) {
-    return { title: p.title, gameNumber: p.gameNumber, arena: p.arena, hazardSets: [p.arena], intensity: 'standard', ruleChange: !!p.ruleChange, sponsors: true,
-      headGamemaker: p.headGamemaker || '', president: 'Coriolanus Snow', controlRole: 'observer' };
-  }
 
   const choosePreset = id => {
     const p = PRESETS[id];
@@ -60,16 +85,30 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
   const rerollOne = i => update(i, { name: randomName(roster[i].gender, roster[i].district), portrait: randomPortrait(roster[i].gender), signature: null, stats: {} });
 
   const saveLocal = () => { localStorage.setItem('hg-saved-roster', JSON.stringify({ roster, settings, presetId })); alertSaved('Roster saved in this browser.'); };
-  const loadLocal = () => { try { const d = JSON.parse(localStorage.getItem('hg-saved-roster')); if (d?.roster) { setRoster(d.roster); setSettings(d.settings || settings); setPresetId(d.presetId || 'custom'); } } catch { /* ignore */ } };
+  const applyImport = (d, presetKey) => {
+    if (!d || !Array.isArray(d.roster) || d.roster.length < 1) return false;
+    setRoster(d.roster.slice(0, 96).map(normaliseTribute)); setSettings(mergeSettings(d.settings)); setPresetId(PRESETS[presetKey] ? presetKey : 'custom'); setFated([]); setMains([]);
+    return true;
+  };
+  const loadLocal = () => {
+    let ok = false;
+    try { const d = JSON.parse(localStorage.getItem('hg-saved-roster')); ok = applyImport(d, d?.presetId); } catch { /* ignore */ }
+    alertSaved(ok ? 'Roster loaded.' : 'No saved roster in this browser.');
+  };
   const exportJson = () => {
     const blob = new Blob([JSON.stringify({ roster, settings }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'hunger-games-roster.json'; a.click();
   };
   const importJson = e => {
     const f = e.target.files?.[0]; if (!f) return;
-    f.text().then(txt => { try { const d = JSON.parse(txt); if (Array.isArray(d.roster)) { setRoster(d.roster); if (d.settings) setSettings(d.settings); setPresetId('custom'); } } catch { /* ignore */ } });
+    f.text().then(txt => {
+      let ok = false;
+      try { ok = applyImport(JSON.parse(txt), 'custom'); } catch { /* not JSON */ }
+      alertSaved(ok ? 'Roster imported.' : 'That file isn\'t a roster export.');
+    });
+    e.target.value = '';
   };
-  const [toast, setToast] = useState('');
+
   function alertSaved(msg) { setToast(msg); setTimeout(() => setToast(''), 2200); }
 
   const byDistrict = useMemo(() => {
@@ -99,7 +138,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
         <div className="row g-3 mb-4">
           {Object.values(PRESETS).map(p => (
             <div className="col-6 col-lg-3" key={p.id}>
-              <div className={`capitol-panel preset-card p-3 ${presetId === p.id ? 'active' : ''}`} onClick={() => choosePreset(p.id)} role="button">
+              <div className={`capitol-panel preset-card p-3 ${presetId === p.id ? 'active' : ''}`} {...pressable(() => choosePreset(p.id))} aria-pressed={presetId === p.id}>
                 <div className="roman mb-2">{ROMAN[p.id]}</div>
                 <div className="font-display text-gold-pale small mb-1">{p.title}</div>
                 <div className="tiny text-muted-capitol">{p.blurb}</div>
@@ -117,15 +156,15 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
             <details className="console-more" open={moreOpen} onToggle={e => setMoreOpen(e.currentTarget.open)}>
             <summary>Arena & rules</summary>
             <label className="form-label tiny text-muted-capitol mb-1">Title</label>
-            <input className="form-control mb-2" value={settings.title} onChange={e => setSettings(s => ({ ...s, title: e.target.value }))} />
+            <input className="form-control mb-2" aria-label="Title" value={settings.title} onChange={e => setSettings(s => ({ ...s, title: e.target.value }))} />
             <div className="row g-2 mb-2">
               <div className="col-5">
                 <label className="form-label tiny text-muted-capitol mb-1">Games number</label>
-                <input type="number" inputMode="numeric" className="form-control" min="1" max="999" value={settings.gameNumber} onChange={e => setSettings(s => ({ ...s, gameNumber: e.target.value === '' ? '' : Math.min(999, Math.max(0, Number(e.target.value) || 0)) }))} />
+                <input type="number" inputMode="numeric" className="form-control" aria-label="Games number" min="1" max="999" value={settings.gameNumber} onChange={e => setSettings(s => ({ ...s, gameNumber: e.target.value === '' ? '' : Math.min(999, Math.max(0, Number(e.target.value) || 0)) }))} />
               </div>
               <div className="col-7">
                 <label className="form-label tiny text-muted-capitol mb-1">Arena</label>
-                <select className="form-select" value={settings.arena} onChange={e => setSettings(s => ({ ...s, arena: e.target.value, hazardSets: [e.target.value] }))}>
+                <select className="form-select" aria-label="Arena" value={settings.arena} onChange={e => setSettings(s => ({ ...s, arena: e.target.value, hazardSets: [e.target.value] }))}>
                   {Object.entries(ARENAS).map(([k, a]) => <option key={k} value={k}>{a.name}</option>)}
                 </select>
               </div>
@@ -165,11 +204,11 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
             <div className="row g-2 mb-3">
               <div className="col-6">
                 <label className="form-label tiny text-muted-capitol mb-1">Head Gamemaker</label>
-                <input className="form-control form-control-sm" placeholder="e.g. Seneca Crane" value={settings.headGamemaker || ''} onChange={e => setSettings(s => ({ ...s, headGamemaker: e.target.value }))} />
+                <input className="form-control form-control-sm" aria-label="Head Gamemaker" placeholder="e.g. Seneca Crane" value={settings.headGamemaker || ''} onChange={e => setSettings(s => ({ ...s, headGamemaker: e.target.value }))} />
               </div>
               <div className="col-6">
                 <label className="form-label tiny text-muted-capitol mb-1">President</label>
-                <input className="form-control form-control-sm" placeholder="Coriolanus Snow" value={settings.president || ''} disabled={!!chronicleYear} onChange={e => setSettings(s => ({ ...s, president: e.target.value }))} />
+                <input className="form-control form-control-sm" aria-label="President" placeholder="Coriolanus Snow" value={settings.president || ''} disabled={!!chronicleYear} onChange={e => setSettings(s => ({ ...s, president: e.target.value }))} />
               </div>
             </div>
             <label className="form-label tiny text-muted-capitol mb-1">How many Victors</label>
@@ -226,7 +265,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
               <div className="d-flex gap-2">
                 <button className="btn btn-outline-gold btn-sm flex-fill" onClick={exportJson}>⬇ Export JSON</button>
                 <button className="btn btn-outline-gold btn-sm flex-fill" onClick={() => fileRef.current?.click()}>⬆ Import</button>
-                <input type="file" accept="application/json" ref={fileRef} className="d-none" onChange={importJson} />
+                <input type="file" aria-label="Import roster file" accept="application/json" ref={fileRef} className="d-none" onChange={importJson} />
               </div>
               {toast && <div className="tiny text-gold">{toast}</div>}
             </div>
@@ -246,7 +285,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
           </div>
           <div className="d-flex align-items-center justify-content-between mb-2 gap-2 flex-wrap">
             <h2 className="section-title h5 mb-0">The Tributes <span className="text-muted-capitol small">({roster.length})</span></h2>
-            <input className="form-control form-control-sm" style={{ maxWidth: 220 }} placeholder="Find a tribute…" value={filter} onChange={e => setFilter(e.target.value)} />
+            <input className="form-control form-control-sm" style={{ maxWidth: 220 }} aria-label="Find a tribute" placeholder="Find a tribute…" value={filter} onChange={e => setFilter(e.target.value)} />
           </div>
           <div className="capitol-panel px-3 py-1">
           {byDistrict.map(([d, list]) => {
@@ -258,7 +297,7 @@ export default function SetupScreen({ initial, chronicleYear, onStart }) {
                   D{d}<span className="d-sm-block"> · {DISTRICTS[d]?.industry}</span>
                   <button className="btn btn-sm btn-link text-muted-capitol tiny p-0 d-block" onClick={() => add(Number(d))}>+ add</button>
                 </div>
-                <HScroll hint={false}>
+                <HScroll hint={false} label={`District ${d} tributes`}>
                   {shown.map(([t, i]) => (
                     <TributeEditor key={i} t={t} i={i} fated={fated.includes(i)} toggleFate={toggleFate} main={mains.includes(i)} toggleMain={toggleMain} update={update} remove={remove} reroll={rerollOne} />
                   ))}

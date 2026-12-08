@@ -83,7 +83,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
           {judgement && (
             <div className="col-12">
               <div className="capitol-panel retribution p-4" style={{ borderLeftColor: judgement.executed ? 'var(--crimson-bright)' : 'var(--gold)' }}>
-                <h3 className="h5 font-display text-gold mb-2">{judgement.executed ? '🍇 ' : '🎛 '}{P(judgement.title)}</h3>
+                <h2 className="h5 font-display text-gold mb-2">{judgement.executed ? '🍇 ' : '🎛 '}{P(judgement.title)}</h2>
                 {judgement.lines.map((l, j) => <p key={j} className="font-serif fs-5 mb-2">{P(l)}</p>)}
               </div>
             </div>
@@ -93,7 +93,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
               <div className="capitol-panel retribution p-4">
                 <div className="d-flex gap-3 align-items-center mb-2">
                   <Portrait t={T[r.who]} size={56} round dead={!T[r.who].alive} />
-                  <h3 className="h5 font-display text-gold mb-0">{P(r.title)}</h3>
+                  <h2 className="h5 font-display text-gold mb-0">{P(r.title)}</h2>
                 </div>
                 {r.lines.map((l, j) => <p key={j} className="font-serif fs-5 mb-2">{P(l)}</p>)}
               </div>
@@ -107,7 +107,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
           <div className="col-md-5">
             <div className="capitol-panel p-3">
               <div className="panel-title mb-2">Kill leaderboard</div>
-              <div className="scroll-box scroll-thin">
+              <div className="scroll-box scroll-thin" tabIndex={0} role="region" aria-label="Kill leaderboard">
               {leaderboard.length ? leaderboard.map((t, i) => (
                 <div key={t.id} className="d-flex align-items-center gap-2 py-1 border-bottom border-gold">
                   <span className="font-display text-gold" style={{ width: 22 }}>{i + 1}</span>
@@ -122,7 +122,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
           <div className="col-md-7">
             <div className="capitol-panel p-3">
               <div className="panel-title mb-2">Final placements</div>
-              <div className="scroll-box scroll-thin">
+              <div className="scroll-box scroll-thin" tabIndex={0} role="region" aria-label="Final placements">
               {placements.map(t => (
                 <div key={t.id} className="d-flex align-items-center gap-2 py-1 border-bottom border-gold">
                   <span className="font-display text-gold" style={{ width: 28 }}>{t.death ? t.death.placement : 1}</span>
@@ -140,7 +140,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
       )}
 
       {tab === 'timeline' && (
-        <div className="capitol-panel p-4 scroll-box scroll-thin">
+        <div className="capitol-panel p-4 scroll-box scroll-thin" tabIndex={0} role="region" aria-label="Gamemaker log">
           {g.timeline.map((e, i) => (
             <div key={i} className="timeline-item"><span className="font-display text-gold small me-2">DAY {e.day}</span>{P(e.text)}</div>
           ))}

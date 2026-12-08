@@ -210,7 +210,7 @@ export function HallScreen({ profile, onProfile, onDaily }) {
   return (
     <div className="container-xl py-4">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h2 className="font-display text-gold mb-0">The Hall of Victors</h2>
+        <h1 className="font-display text-gold mb-0 h2">The Hall of Victors</h1>
         <Coins n={p.coins} />
       </div>
       <div className="capitol-panel p-3 mb-3 daily-card d-flex flex-wrap justify-content-between align-items-center gap-2">

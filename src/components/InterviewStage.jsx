@@ -65,13 +65,13 @@ export default function InterviewStage({ game, stage, onDone, onChange }) {
                   <div className="row g-2 mb-2">
                     <div className="col-sm-6">
                       <label className="form-label tiny text-muted-capitol mb-1">Angle</label>
-                      <select className="form-select form-select-sm" value={angle} onChange={e => setAngle(e.target.value)}>
+                      <select className="form-select form-select-sm" aria-label="Interview angle" value={angle} onChange={e => setAngle(e.target.value)}>
                         {Object.entries(ANGLES).map(([k, a]) => <option key={k} value={k}>{k === 'auto' ? `Mentor decides (${suggested})` : a.label}</option>)}
                       </select>
                     </div>
                     <div className="col-sm-6">
                       <label className="form-label tiny text-muted-capitol mb-1">Coaching</label>
-                      <select className="form-select form-select-sm" value={coach} onChange={e => setCoach(e.target.value)}>
+                      <select className="form-select form-select-sm" aria-label="Coaching" value={coach} onChange={e => setCoach(e.target.value)}>
                         {Object.entries(COACHES).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}
                       </select>
                     </div>
@@ -101,7 +101,7 @@ export default function InterviewStage({ game, stage, onDone, onChange }) {
       {done.length > 0 && (
         <>
           <div className="panel-title text-gold small mb-2">{stage.closed ? 'THE NIGHT\'S INTERVIEWS' : 'ALREADY ON AIR'}</div>
-          <HScroll className="one-row">
+          <HScroll className="one-row" label="Interviews">
             {[...done].reverse().map((e, i) => {
               const t = T[e.ids[0]]; const c = CROWD[e.interview.crowd];
               return (

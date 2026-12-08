@@ -3,7 +3,9 @@
 // introduces the browsers to each other, then the data goes peer to peer.
 // Messages: { t: 'snap', d: <saved game text> } whenever the story moves on, and
 // { t: 'ui', d: { screen, revealed, focusId, launch, ceremony, ... } } for what is on screen.
-import Peer from 'peerjs';
+// PeerJS loads only when a watch party starts, so it stays out of the first download.
+let peerLib = null;
+const loadPeer = () => (peerLib ||= import('peerjs').then(m => m.default || m.Peer));
 
 const PREFIX = 'hgwatch-';
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -43,7 +45,10 @@ export class WatchHost {
   open() {
     this.room = newRoom();
     this.state = { ready: false, error: '' };
-    const peer = new Peer(PREFIX + this.room, peerOptions());
+    loadPeer().then(Peer => { if (!this.closed) this.attach(new Peer(PREFIX + this.room, peerOptions())); })
+      .catch(() => { this.state = { ready: false, error: 'Could not load the watch-party code. Check the connection and try again.' }; this.status(); });
+  }
+  attach(peer) {
     this.peer = peer;
     peer.on('open', () => { this.state = { ready: true, error: '' }; this.status(); });
     peer.on('connection', conn => {
@@ -90,7 +95,10 @@ export function joinWatch(room, { onSnap, onUi, onStatus }) {
     });
     conn.on('close', () => { if (closed) return; say({ state: opened ? 'lost' : 'waiting' }); setTimeout(connect, Math.min(10000, 2000 + retry++ * 1500)); });
   };
-  const start = () => {
+  const start = async () => {
+    let Peer;
+    try { Peer = await loadPeer(); } catch { say({ state: 'error', error: 'could not load the watch-party code' }); return; }
+    if (closed) return;
     peer = new Peer(undefined, peerOptions());
     peer.on('open', () => { say({ state: 'connecting' }); connect(); });
     peer.on('error', e => {

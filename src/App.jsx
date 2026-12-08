@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Header } from './components/common.jsx';
 import SetupScreen, { cloneRoster } from './components/SetupScreen.jsx';
-import PrequelScreen from './components/PrequelScreen.jsx';
-import ArenaScreen from './components/ArenaScreen.jsx';
-import EpilogueScreen from './components/EpilogueScreen.jsx';
-import ChronicleScreen from './components/ChronicleScreen.jsx';
+const PrequelScreen = lazy(() => import('./components/PrequelScreen.jsx'));
+// Later screens load on demand so the first visit downloads less.
+const ArenaScreen = lazy(() => import('./components/ArenaScreen.jsx'));
+const EpilogueScreen = lazy(() => import('./components/EpilogueScreen.jsx'));
+const ChronicleScreen = lazy(() => import('./components/ChronicleScreen.jsx'));
 import { createGame } from './engine/simulation.js';
 import { runPrequel } from './engine/prequel.js';
 import { loadChronicle, recordYear, saveChronicle, applyVeterans } from './engine/chronicle.js';
@@ -171,6 +172,7 @@ function HostApp() {
         right={<><button className="btn btn-sm btn-outline-gold" title="Hall of Victors, achievements, wardrobe and the Daily Reaping" onClick={() => { audio.stopMusic(400); setScreen('hall'); }}>🏆 <span className="d-none d-sm-inline"><Coins n={profile.coins} /></span></button><button className={`btn btn-sm ${party ? 'btn-crimson' : 'btn-outline-gold'}`} title="Watch party: friends follow your Games live" onClick={() => setShowParty(x => !x)}>📡{party?.ready ? ` ${party.viewers}` : ''}<span className="d-none d-md-inline">{party ? '' : ' Watch party'}</span></button></>} />
       {showParty && <WatchPanel party={party} onStart={startParty} onStop={stopParty} onClose={() => setShowParty(false)} scores={scoreboard()} />}
       {toast && <div className="save-toast">{toast}</div>}
+      <main id="main"><Suspense fallback={<div className="text-center text-muted-capitol py-5">Loading…</div>}>
       {screen === 'hall' && <HallScreen profile={profile} onProfile={bumpProfile} onDaily={playDaily} />}
       {screen === 'setup' && !profile.daily[todayKey()] && (
         <div className="container-xl pt-3">
@@ -209,6 +211,7 @@ function HostApp() {
           onNewGame={home} onChange={() => persist()} profile={profile} onProfile={bumpProfile} />
       )}
       {screen === 'chronicle' && <ChronicleScreen chronicle={chronicle} setChronicle={setChronicle} onPlayYear={playYear} />}
+      </Suspense></main>
       <footer className="text-center tiny text-muted-capitol py-4">
         A fan-made story generator. Characters and Panem belong to Suzanne Collins and Lionsgate; portraits link to The Hunger Games Wiki.
       </footer>
