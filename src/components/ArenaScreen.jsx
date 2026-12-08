@@ -40,6 +40,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
   const [launchLeft, setLaunchLeft] = useState(null);
   const [launchStep, setLaunchStep] = useState(-2);
   const [showGift, setShowGift] = useState(false);
+  const [replayScene, setReplayScene] = useState(false);
   const lastFocus = useRef(null);
   const T = g.tributes;
 
@@ -168,6 +169,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
       {focus && <FocusFight game={g} view={view} ev={focus} auto={auto} readOnly={watching}
         onDone={() => { if (watching) return; setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }}
         onDisable={() => { if (watching) return; setFightScenes(false); if (focus.deaths.length) audio.cannons(focus.deaths.length, 900); setFocus(null); setRevealed(r => ({ ...r, count: r.count + 1 })); }} />}
+      {replayScene && g.phases[0] && <LaunchCountdown game={g} phase={g.phases[0]} replay short={speed >= 3} onDone={() => setReplayScene(false)} />}
       {launch && <LaunchCountdown game={g} phase={launch} short={watching ? !!remote.launch?.short : speed >= 3} onDone={watching ? null : endLaunch} onTick={setLaunchLeft} onStep={setLaunchStep} readOnly={watching} remoteLeft={watching ? remote.launch?.left ?? null : null} remoteStep={watching ? remote.launch?.step ?? null : null} />}
       {ceremony && <FallenCeremony game={g} ceremony={ceremony} onDone={watching ? null : () => { setCeremony(null); if (g.finished) onFinish(); }} speed={speed} />}
 
@@ -239,7 +241,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
                   <span className="tiny text-muted-capitol d-md-none">swipe for other days</span>
                   <button className="btn btn-sm btn-outline-gold" disabled={shownPhase >= revealed.phase} onClick={() => go(1)}>{shownPhase < revealed.phase ? g.phases[shownPhase + 1]?.label : ''} ›</button>
                 </div>
-                <div className="phase-head mt-2"><span>{p.kind === 'night' ? '☾' : p.kind === 'bloodbath' ? '⚔' : '☀'} {p.label.toUpperCase()}{!live && <button className="btn btn-link btn-sm text-gold ms-2 p-0" onClick={() => setViewPhase(null)}>back to live ›</button>}</span><span className="count">{deaths ? `${deaths} cannon${deaths > 1 ? 's' : ''}` : 'no cannons'}</span></div>
+                <div className="phase-head mt-2"><span>{p.kind === 'night' ? '☾' : p.kind === 'bloodbath' ? '⚔' : '☀'} {p.label.toUpperCase()}{!live && <button className="btn btn-link btn-sm text-gold ms-2 p-0" onClick={() => setViewPhase(null)}>back to live ›</button>}{p.kind === 'bloodbath' && !watching && !launch && <button className="btn btn-sm btn-outline-gold ms-2 py-0" onClick={() => setReplayScene(true)}>🎬 Watch the Cornucopia</button>}</span><span className="count">{deaths ? `${deaths} cannon${deaths > 1 ? 's' : ''}` : 'no cannons'}</span></div>
                 <div className={`feed-grid ${showTracker ? '' : 'wide'}`}>
                   {evs.map((e, ei) => <EventCard key={e.id} e={e} view={view} g={g} fresh={live && ei === revealed.count - 1} />)}
                 </div>

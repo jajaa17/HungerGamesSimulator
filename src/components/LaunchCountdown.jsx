@@ -12,15 +12,46 @@ import { audio } from '../audio/audio.js';
 const R_PLATE = 41, R_HORN = 14, R_EDGE = 28, R_OUT = 47;
 const SKIP_OPENING = /plates rose|Sixty seconds on the metal|raised a glass/;
 
-export default function LaunchCountdown({ game, phase, short = false, onDone, onTick, onStep, readOnly = false, remoteLeft = null, remoteStep = null }) {
+// What a tribute does on the plate, for the close-ups. Canon characters get their own.
+const PLATE_CANON = {
+  'Katniss Everdeen': 'Katniss finds the silver bow at the mouth of the horn, and makes herself look away from it.',
+  'Peeta Mellark': 'Peeta isn\'t looking at the Cornucopia. He\'s looking for Katniss.',
+  Rue: 'Rue measures the distance to the trees. She can be up one in seconds.',
+  Cato: 'Cato rolls his shoulders and grins at the sword rack.',
+  Clove: 'Clove has already picked out the knives. She is counting them.',
+  'Finnick Odair': 'Finnick spots the trident and smiles like it was left there for him.',
+  'Johanna Mason': 'Johanna\'s eyes go straight to the axes.',
+  'Haymitch Abernathy': 'Haymitch isn\'t looking at the weapons. He\'s looking at the edges of the arena.',
+  'Maysilee Donner': 'Maysilee straightens her collar as if the cameras were the only thing that mattered.',
+  'Silka Sharp': 'Silka blows on her nails, bored, getting ready.',
+  'Panache Barker': 'Panache bounces on his toes, getting ready to run.',
+  'Mags': 'Mags looks for Finnick, and nods once.',
+  Beetee: 'Beetee is studying the sky, not the Cornucopia.',
+  Thresh: 'Thresh stares at the field of grain and doesn\'t move a muscle.',
+};
+function plateLine(t, r) {
+  if (PLATE_CANON[t.name]) return PLATE_CANON[t.name];
+  const n = t.name.replace(/ \(unnamed\)$/, '').split(' ')[0];
+  const he = t.gender === 'Female' ? 'she' : t.gender === 'Male' ? 'he' : 'they';
+  const his = t.gender === 'Female' ? 'her' : t.gender === 'Male' ? 'his' : 'their';
+  const pool = t.career
+    ? [`${n} drops into a sprinter's crouch, eyes locked on the horn.`, `${n} cracks ${his} knuckles and picks a target across the circle.`, `${n} blows a kiss to the cameras. ${he[0].toUpperCase() + he.slice(1)} has trained for this all ${his} life.`, `${n} stretches, slow and easy, like this is a warm-up.`]
+    : t.sanity < 60 || t.stats.combat <= 3
+      ? [`${n} is shaking. ${he[0].toUpperCase() + he.slice(1)} can't stop looking at the mines in the grass.`, `${n} mouths something. A name, maybe. Someone back home.`, `${n} looks at the Cornucopia, then at the trees, then at the Cornucopia again.`]
+      : [`${n} gets ready to run, weight on ${his} front foot.`, `${n} spots a backpack ten yards out and doesn't take ${his} eyes off it.`, `${n} turns ${his} district token over in ${his} fingers, once.`, `${n} picks the way to the treeline. Left, then the rocks.`, `${n} takes one deep breath and holds it.`];
+  return pool[Math.floor(r * pool.length) % pool.length];
+}
+
+export default function LaunchCountdown({ game, phase, short = false, onDone, onTick, onStep, readOnly = false, remoteLeft = null, remoteStep = null, replay = false }) {
   const g = game;
   const T = g.tributes;
   const onPlates = useMemo(() => T.filter(t => !(t.death && t.death.day === 0)), [T]);
   const mine = phase?.plateMine;
-  const [left, setLeft] = useState(short ? 10 : 60);
-  const [gong, setGong] = useState(false);
+  const [left, setLeft] = useState(replay ? 0 : short ? 10 : 60);
+  const [gong, setGong] = useState(replay);
   const [boom, setBoom] = useState(false);
   const [step, setStep] = useState(-2); // -2 counting, -1 the scramble, 0..n-1 moments, n the end
+  const [cu, setCu] = useState(null); // the current close-up on a plate
   const [caption, setCaption] = useState(`“Ladies and gentlemen, let the ${g.settings.title.replace(/^The /, '')} begin!”`);
   const done = useRef(false);
   const corn = phase?.cornucopia || { roles: {}, dest: {} };
@@ -57,6 +88,14 @@ export default function LaunchCountdown({ game, phase, short = false, onDone, on
     return out;
   }, [onPlates, mine]);
 
+  // Close-ups on the plates: main characters first, then a random handful.
+  const shots = useMemo(() => {
+    const mains = (g.settings.mainCharacters || []).map(id => T[id]).filter(t => t && onPlates.includes(t) && t.id !== mine?.id);
+    const rest = onPlates.filter(t => !mains.includes(t) && t.id !== mine?.id).sort(() => Math.random() - 0.5);
+    return [...mains, ...rest].slice(0, short ? 2 : 8).map(t => ({ t, line: plateLine(t, Math.random()) }));
+  }, [onPlates]);
+  const shotAt = short ? [9, 5] : [56, 50, 44, 38, 32, 26, 20, 14];
+
   // One tick a second; the last ten are louder.
   useEffect(() => {
     if (gong) return;
@@ -64,9 +103,12 @@ export default function LaunchCountdown({ game, phase, short = false, onDone, on
     const id = setTimeout(() => {
       const next = left - 1;
       audio.tick(next <= 10);
-      if (mine && next === mine.at) boomNow();
-      else if (!boom && next > 10 && next % 9 === 0 && beats.length) setCaption(beats[(60 - next) / 9 % beats.length | 0]);
-      else if (next === 10) setCaption('Ten seconds.');
+      const si = shotAt.indexOf(next);
+      if (mine && next === mine.at) { setCu(null); boomNow(); }
+      else if (si >= 0 && shots[si]) { setCu(shots[si]); setCaption(shots[si].line); }
+      else if (!boom && !shots.length && next > 10 && next % 9 === 0 && beats.length) setCaption(beats[(60 - next) / 9 % beats.length | 0]);
+      else if (next === 10) { setCu(null); setCaption('Ten seconds.'); }
+      else if (cu && shotAt.some(x => x === next + 4)) setCu(null);
       setLeft(next);
     }, 1000);
     return () => clearTimeout(id);
@@ -77,7 +119,7 @@ export default function LaunchCountdown({ game, phase, short = false, onDone, on
     if (!gong || readOnly) return;
     if (step === -2) { const id = setTimeout(() => setStep(-1), 1300); return () => clearTimeout(id); }
     if (step >= n) {
-      const id = setTimeout(() => { if (!done.current) { done.current = true; onDone?.(); } }, short ? 1200 : 2600);
+      const id = setTimeout(() => { if (!done.current) { done.current = true; onDone?.(); } }, replay ? 3500 : short ? 1200 : 2600);
       return () => clearTimeout(id);
     }
     const text = step < 0 ? '' : moments[step].text;
@@ -144,7 +186,13 @@ export default function LaunchCountdown({ game, phase, short = false, onDone, on
               </div>
             );
           })}
-          {!gong && <div className={`launch-count ${left <= 10 ? 'final' : ''}`} key={left}>{left}</div>}
+          {!gong && cu && (
+            <div className="plate-closeup" key={cu.t.id} style={{ '--dc': DISTRICTS[cu.t.district]?.color }}>
+              <Portrait t={cu.t} size={120} className="plate-cu-face" />
+              <div className="plate-cu-name">{cu.t.name.replace(/ \(unnamed\)$/, '')}<span>DISTRICT {cu.t.district}{(g.settings.mainCharacters || []).includes(cu.t.id) ? ' · ★' : ''}</span></div>
+            </div>
+          )}
+          {!gong && <div className={`launch-count ${left <= 10 ? 'final' : ''} ${cu ? 'small' : ''}`} key={left}>{left}</div>}
           {gong && stepNow < 0 && <div className="launch-count final">GONG</div>}
           {gong && stepNow < 0 && <div className="launch-wave" />}
         </div>
