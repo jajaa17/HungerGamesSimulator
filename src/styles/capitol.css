@@ -671,3 +671,11 @@ html { overflow-x: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ===== Event cards never overflow, at any width or text size (A25 with large system fonts) ===== */
+.event-card > .portraits { flex: 0 0 auto; }
+.event-card > .flex-fill, .story-card > .flex-fill, .story-card .flex-fill { min-width: 0; }
+.story-line, .story-card { overflow-wrap: anywhere; }
+.name-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.event-card .ev-badge { white-space: nowrap; }
+.feed-grid > * { min-width: 0; }
