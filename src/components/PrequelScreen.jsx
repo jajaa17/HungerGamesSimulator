@@ -8,8 +8,10 @@ import ReapingStage from './ReapingStage.jsx';
 import InterviewStage from './InterviewStage.jsx';
 import { finishInterviews } from '../engine/prequel.js';
 
-export default function PrequelScreen({ game, stages, onEnterArena, initialIdx = 0, onStage, onSave }) {
-  const [idx, setIdx] = useState(Math.min(initialIdx, stages.length - 1));
+export default function PrequelScreen({ game, stages, onEnterArena, initialIdx = 0, onStage, onSave, onChange, readOnly = false, remoteIdx = null }) {
+  const [idx, setIdx] = useState(Math.min(remoteIdx ?? initialIdx, stages.length - 1));
+  // Watching a friend's Games: follow the host's stage.
+  useEffect(() => { if (remoteIdx != null && remoteIdx !== idx) setIdx(Math.min(remoteIdx, stages.length - 1)); }, [remoteIdx]);
   useEffect(() => { onStage?.(idx); }, [idx]);
   const [shown, setShown] = useState(0);
   const [, bump] = useState(0);
@@ -39,7 +41,7 @@ export default function PrequelScreen({ game, stages, onEnterArena, initialIdx =
     <div className="container-xl py-4">
       <div className="stepper mb-4">
         {stages.map((s, i) => (
-          <div key={s.key} className={`step ${i === idx ? 'active' : i < idx ? 'done' : ''} cursor-pointer`} onClick={() => setIdx(i)}>{s.title.replace(' with Caesar Flickerman', '')}</div>
+          <div key={s.key} className={`step ${i === idx ? 'active' : i < idx ? 'done' : ''} ${readOnly ? '' : 'cursor-pointer'}`} onClick={() => !readOnly && setIdx(i)}>{s.title.replace(' with Caesar Flickerman', '')}</div>
         ))}
         <div className="step">The Arena</div>
       </div>
@@ -52,7 +54,7 @@ export default function PrequelScreen({ game, stages, onEnterArena, initialIdx =
       {stage.key === 'parade' && <ParadeShow game={game} stage={stage} />}
 
       {stage.key === 'reaping' && <ReapingStage key={idx} game={game} stage={stage} onDone={() => setIdx(idx + 1)} />}
-      {stage.key === 'interviews' && <InterviewStage game={game} stage={stage} onChange={() => bump(x => x + 1)} onDone={enterArena} />}
+      {stage.key === 'interviews' && <div className={readOnly ? 'watch-ro' : ''}><InterviewStage game={game} stage={stage} onChange={() => { bump(x => x + 1); onChange?.(); }} onDone={enterArena} /></div>}
 
       {!custom && <>
       <HScroll className={stage.events.length > 6 ? 'two-rows' : 'one-row'}>
@@ -78,14 +80,14 @@ export default function PrequelScreen({ game, stages, onEnterArena, initialIdx =
       <div className="text-center tiny text-muted-capitol mt-1">{shown} of {stage.events.length}</div>
       </>}
 
-      <div className="d-flex justify-content-center gap-2 mt-3 flex-wrap">
+      {!readOnly && <div className="d-flex justify-content-center gap-2 mt-3 flex-wrap">
         {!custom && shown < stage.events.length && <button className="btn btn-outline-gold" onClick={() => setShown(stage.events.length)}>Show all</button>}
         {idx > 0 && <button className="btn btn-outline-gold" onClick={() => setIdx(idx - 1)}>← Back</button>}
         {!last && <button className={`btn ${custom ? 'btn-outline-gold' : 'btn-gold'}`} onClick={() => setIdx(idx + 1)}>Next: {stages[idx + 1].title.replace(' with Caesar Flickerman', '')} →</button>}
         {last && !custom && <button className="btn btn-crimson btn-lg" onClick={enterArena}>Rise into the Arena</button>}
         <button className="btn btn-link text-muted-capitol" onClick={enterArena}>Skip to the arena</button>
         {onSave && <button className="btn btn-link text-muted-capitol" onClick={onSave}>💾 Save</button>}
-      </div>
+      </div>}
     </div>
   );
 }

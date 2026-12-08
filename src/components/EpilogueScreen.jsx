@@ -5,16 +5,18 @@ import { ordinal, presidentize } from '../engine/simulation.js';
 import { plain } from '../engine/text.js';
 import { Portrait, Seal } from './common.jsx';
 import { audio } from '../audio/audio.js';
+import VictoryStory from './VictoryStory.jsx';
 
-export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, onChronicleNext }) {
+export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, onChronicleNext, onChange, readOnly = false }) {
   const g = game;
   const T = g.tributes;
   const victors = g.victors.map(id => T[id]);
   const memoir = useMemo(() => buildMemoir(g), [g]);
-  const retribution = useMemo(() => buildRetribution(g), [g]);
+  const [ver, setVer] = useState(0);
+  const retribution = useMemo(() => buildRetribution(g), [g, ver, g.victory?.closed]);
   const broadcast = useMemo(() => capitolBroadcast(g), [g]);
   const judgement = useMemo(() => { if (g.judgement === undefined) g.judgement = finalJudgement(g); return g.judgement; }, [g]);
-  const [tab, setTab] = useState('memoir');
+  const [tab, setTab] = useState(g.victory?.done ? 'memoir' : 'victory');
   const P = s => presidentize(g, s);
   useEffect(() => { audio.stopMusic(500); }, []);
 
@@ -50,10 +52,12 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
       </div>
 
       <ul className="nav nav-pills justify-content-center mb-3 gap-2">
-        {[['memoir', '📖 The Victor’s Account'], ['after', '🌹 After the Games'], ['fallen', '🕯 The Fallen'], ['timeline', '🎛 Gamemaker Log']].map(([k, l]) => (
+        {[['victory', '👑 Crowning & After'], ['memoir', '📖 The Victor’s Account'], ['after', '🌹 After the Games'], ['fallen', '🕯 The Fallen'], ['timeline', '🎛 Gamemaker Log']].map(([k, l]) => (
           <li className="nav-item" key={k}><button className={`btn ${tab === k ? 'btn-gold' : 'btn-outline-gold'}`} onClick={() => setTab(k)}>{l}</button></li>
         ))}
       </ul>
+
+      {tab === 'victory' && <VictoryStory game={g} readOnly={readOnly} onChange={() => { setVer(v => v + 1); onChange?.(); }} onDone={() => setTab('memoir')} />}
 
       {tab === 'memoir' && (
         <div className="capitol-panel p-4 p-md-5 memoir">
@@ -131,13 +135,13 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
         </div>
       )}
 
-      <div className="d-flex justify-content-center gap-2 mt-4 flex-wrap">
+      {!readOnly && <div className="d-flex justify-content-center gap-2 mt-4 flex-wrap">
         {chronicle && !chronicle.ended && !chronicle.complete && <button className="btn btn-gold" onClick={onChronicleNext}>Continue the Chronicle →</button>}
         {chronicle && (chronicle.ended || chronicle.complete) && <button className="btn btn-gold" onClick={onChronicleNext}>See how the Chronicle ends →</button>}
         <button className="btn btn-outline-gold" onClick={onReplay}>↺ Same tributes, new story</button>
         <button className="btn btn-outline-gold" onClick={onNewGame}>New Games</button>
         <button className="btn btn-outline-gold" onClick={download}>⬇ Save the story (.txt)</button>
-      </div>
+      </div>}
     </div>
   );
 }
