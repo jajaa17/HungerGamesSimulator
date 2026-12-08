@@ -561,3 +561,18 @@ html { overflow-x: hidden; }
 .watch-dot.on { background: #e04545; box-shadow: 0 0 8px #e04545; animation: pulseDot 1.4s infinite; }
 @keyframes pulseDot { 50% { opacity: .35; } }
 .watch-ro button, .watch-ro select, .watch-ro .form-select { display: none !important; }
+
+/* ---------- The Cornucopia scene ---------- */
+.plate-dot { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgba(201,206,214,0.35), rgba(108,115,125,0.2)); }
+.launch-plate.token { transition: left 1.5s cubic-bezier(.4,.1,.3,1), top 1.5s cubic-bezier(.4,.1,.3,1), opacity .8s, box-shadow .4s, transform .4s; z-index: 2; }
+.launch-stage.scramble .launch-plate.token { background: none; box-shadow: none; padding: 0; }
+.launch-plate.token.active { z-index: 4; transform: translate(-50%, -50%) scale(1.3); }
+.launch-plate.token.active .launch-face { box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(212,175,55,0.7); }
+.launch-plate.token.gone { opacity: .3; }
+.launch-plate.token.blown { background: none; box-shadow: none; }
+.launch-plate.token.blown .launch-face { filter: grayscale(1) brightness(.6); opacity: .8; }
+.x-mark { position: absolute; inset: 0; display: grid; place-items: center; color: #ff5a4a; font-weight: 900; font-size: 1.1em; text-shadow: 0 0 6px #000; pointer-events: none; }
+.loot span { position: absolute; transform: translate(-50%, -50%); font-size: clamp(.7rem, 2.6vw, 1rem); animation: lootIn .6s ease-out both; z-index: 1; }
+@keyframes lootIn { from { transform: translate(-50%, -50%) scale(0); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: .9; } }
+.launch-caption { cursor: pointer; }
+.launch-stage.scramble .launch-plate.token { animation: none; }

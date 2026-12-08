@@ -439,7 +439,7 @@ function runBloodbath(g, phase) {
       'With {s} seconds still on the clock, {A} stepped off {A.his} plate. Nobody ever knew if it was panic or a choice. The land mines answered before {A.he} took a second step.',
       '{A} had been staring at the Cornucopia too hard. At {s} seconds {A.he} leaned, slipped, and set one foot on the grass. The mine took {A.him} and threw earth over the tributes on either side.',
       '{A} heard the count reach {s} and simply could not stand there any longer. The explosion rocked the whole circle of plates. Everyone else stayed very, very still.',
-    ]), { A: t, s: at }, r), { ids: [t.id] });
+    ]), { A: t, s: at }, r), { ids: [t.id], bb: 'mine' });
     if (kill(g, phase, ev, t, { cause: 'stepped off the launch plate before the gong and hit a land mine', memoir: 'stepped off the plate too early' })) {
       phase.plateMine = { id: t.id, at };
       g.timeline.push({ day: 1, text: `${t.name} stepped off the plate early and was killed by a land mine` });
@@ -453,6 +453,11 @@ function runBloodbath(g, phase) {
     else if (r.chance(0.5)) edge.push(t);
     else fleers.push(t);
   });
+  // For the animated Cornucopia: who ran in, who hovered at the edge, who fled and where.
+  phase.cornucopia = { roles: {}, dest: {} };
+  runners.forEach(t => { phase.cornucopia.roles[t.id] = 'run'; });
+  edge.forEach(t => { phase.cornucopia.roles[t.id] = 'edge'; });
+  fleers.forEach(t => { phase.cornucopia.roles[t.id] = 'flee'; });
   // Weapons grabbed in the scramble
   runners.forEach(t => {
     const key = t.signature && r.chance(0.6) ? t.signature : r.pick(LOOT_WEAPONS);
@@ -470,7 +475,7 @@ function runBloodbath(g, phase) {
       .filter(t => t.id !== attacker.id && !(attacker.career && t.career));
     if (!targets.length) continue;
     const target = r.pick(targets);
-    const ev = event(g, phase, 'bloodbath', '', { ids: [attacker.id, target.id] });
+    const ev = event(g, phase, 'bloodbath', '', { ids: [attacker.id, target.id], bb: 'fight' });
     ev.text = fill(r.fresh('bb-open', [
       '{A} reached the horn first.', 'In the chaos around the Cornucopia, {A} spotted {B}.', '{A} snatched up {A.aw} from the pile and turned.',
       '{B} grabbed for a pack, and {A} saw the opening.', 'Steps from the mouth of the Cornucopia, {A} and {B} collided.',
@@ -483,7 +488,7 @@ function runBloodbath(g, phase) {
     if (throwers.length && r.chance(0.12)) {
       const a = r.pick(throwers);
       if (!a.alive || alive(g).length <= floorOf(g)) return;
-      const ev = event(g, phase, 'bloodbath', fill('{B} was nearly at the treeline when {A} turned.', { A: a, B: t }, r), { ids: [a.id, t.id] });
+      const ev = event(g, phase, 'bloodbath', fill('{B} was nearly at the treeline when {A} turned.', { A: a, B: t }, r), { ids: [a.id, t.id], bb: 'shot' });
       duel(g, phase, ev, a, t, { bloodbath: true, silentOpen: true });
     }
   });
@@ -492,6 +497,8 @@ function runBloodbath(g, phase) {
     if (got === 'food') t.food += 2; if (got === 'water') t.water += 2; if (got === 'medicine') t.medicine += 1;
     const item = r.pick(SUPPLIES[got]);
     if (got === 'gear') t.gear.push(item);
+    const place = loc(g);
+    phase.cornucopia.dest[t.id] = place;
     let line = r.fresh('bb-edge', [
       '{A} snatched {item} from the edge of the field and sprinted for cover.',
       '{A} fought another tribute for a backpack, got it, and ran. Inside: {item}.',
@@ -499,14 +506,17 @@ function runBloodbath(g, phase) {
       '{A} hesitated a moment too long, then scooped up {item} and ran.',
     ]);
     if (r.chance(0.25)) { const wk = r.pick(LOOT_WEAPONS); giveWeapon(t, wk); line += ' {A.He} also came away with {A.aw}.'; }
-    event(g, phase, 'bloodbath', fill(line, { A: t, item, loc: loc(g) }, r), { ids: [t.id] });
+    event(g, phase, 'bloodbath', fill(line, { A: t, item, loc: place }, r), { ids: [t.id], bb: 'grab' });
   });
   const fled = fleers.filter(t => t.alive);
   if (fled.length) {
-    const ev = event(g, phase, 'survival', '', { ids: fled.map(t => t.id) });
+    fled.forEach(t => { phase.cornucopia.dest[t.id] = loc(g); });
+    const ev = event(g, phase, 'survival', '', { ids: fled.map(t => t.id), bb: 'flee' });
+    // Where each of them went, so the scene can show the scatter.
+    const where = fled.map(t => `@{${t.id}} for ${phase.cornucopia.dest[t.id]}`);
     ev.text = fled.length === 1
-      ? fill(r.pick(['{A} ignored the Cornucopia entirely and ran for {loc}.', '{A} ran the moment the gong sounded, with nothing but the clothes on {A.his} back.']), { A: fled[0], loc: loc(g) }, r)
-      : `${fled.map(t => `@{${t.id}}`).join(', ')} ran from the Cornucopia empty-handed rather than face the Careers.`;
+      ? fill(r.pick(['{A} ignored the Cornucopia entirely and ran for {loc}.', '{A} ran the moment the gong sounded, with nothing but the clothes on {A.his} back, straight for {loc}.']), { A: fled[0], loc: phase.cornucopia.dest[fled[0].id] }, r)
+      : `${fled.map(t => `@{${t.id}}`).join(', ')} ran from the Cornucopia empty-handed rather than face the Careers: ${where.join(', ')}.`;
   }
   // Career pack
   const careers = alive(g).filter(t => t.career);
@@ -514,7 +524,7 @@ function runBloodbath(g, phase) {
     const a = { id: g.alliances.length, name: 'The Career Pack', career: true, members: careers.map(t => t.id) };
     g.alliances.push(a); careers.forEach(t => { t.alliance = a.id; });
     g.careerCamp = true;
-    event(g, phase, 'alliance', `When the dust settled, ${careers.map(t => `@{${t.id}}`).join(', ')} stood together at the Cornucopia. The Career Pack had claimed the supplies, and the arena.`, { ids: careers.map(t => t.id) });
+    event(g, phase, 'alliance', `When the dust settled, ${careers.map(t => `@{${t.id}}`).join(', ')} stood together at the Cornucopia. The Career Pack had claimed the supplies, and the arena.`, { ids: careers.map(t => t.id), bb: 'pack' });
     g.timeline.push({ day: 1, text: `The Career Pack formed (${careers.length} tributes)` });
   }
   formBonds(g, phase);
