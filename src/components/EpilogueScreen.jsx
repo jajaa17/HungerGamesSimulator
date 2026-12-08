@@ -6,8 +6,10 @@ import { plain } from '../engine/text.js';
 import { Portrait, Seal } from './common.jsx';
 import { audio } from '../audio/audio.js';
 import VictoryStory from './VictoryStory.jsx';
+import { Framed, RewardsPanel, ShareCardButton } from './Capitol.jsx';
+import { recordGame } from '../engine/profile.js';
 
-export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, onChronicleNext, onChange, readOnly = false }) {
+export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, onChronicleNext, onChange, readOnly = false, profile = null, onProfile }) {
   const g = game;
   const T = g.tributes;
   const victors = g.victors.map(id => T[id]);
@@ -19,6 +21,15 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
   const [tab, setTab] = useState(g.victory?.done ? 'memoir' : 'victory');
   const P = s => presidentize(g, s);
   useEffect(() => { audio.stopMusic(500); }, []);
+  // Settle bets, unlock achievements, add the victors to the Hall of Fame (once per Games).
+  const [rewards, setRewards] = useState(() => g.rewards || null);
+  useEffect(() => {
+    if (readOnly || !profile || g.rewards) return;
+    const res = recordGame(profile, g);
+    if (res) { g.rewards = res; setRewards(res); onProfile?.(); onChange?.(); }
+  }, []);
+  const frame = readOnly ? '' : profile?.equipped.frame || '';
+  const outfit = readOnly ? '' : profile?.equipped.outfit || '';
 
   const leaderboard = [...T].sort((a, b) => b.kills.length - a.kills.length || (a.death ? a.death.order : 999) - (b.death ? b.death.order : 999)).filter(t => t.kills.length);
   const placements = [...T].sort((a, b) => (b.death ? b.death.order : 9999) - (a.death ? a.death.order : 9999));
@@ -32,7 +43,8 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
 
   return (
     <div className="container-xl py-4">
-      <div className="capitol-panel broadcast p-4 p-md-5 text-center mb-4 position-relative overflow-hidden">
+      {!readOnly && profile && <RewardsPanel result={rewards} profile={profile} />}
+      <div className={`capitol-panel broadcast p-4 p-md-5 text-center mb-4 position-relative overflow-hidden ${outfit ? `outfit-${outfit}` : ''}`}>
         <div className="position-absolute top-50 start-50 translate-middle opacity-25"><Seal size={380} /></div>
         <div className="position-relative">
           <div className="font-display text-gold-pale small mb-2" style={{ letterSpacing: '.4em' }}>A CAPITOL BROADCAST</div>
@@ -40,7 +52,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
           <div className="d-flex justify-content-center gap-4 flex-wrap mb-4">
             {victors.map(v => (
               <div key={v.id}>
-                <Portrait t={v} size={200} className="victor-portrait" round />
+                <Framed frame={frame}><Portrait t={v} size={200} className="victor-portrait" round /></Framed>
                 <div className="font-display fs-3 text-gold-pale mt-3">{v.name}</div>
                 <div className="text-muted-capitol">District {v.district} · {v.kills.length} kill{v.kills.length === 1 ? '' : 's'}{v.defiance ? ' · marked by the Capitol' : ''}</div>
               </div>
@@ -135,6 +147,7 @@ export default function EpilogueScreen({ game, onNewGame, onReplay, chronicle, o
         </div>
       )}
 
+      {!readOnly && <div className="mt-4"><ShareCardButton game={g} profile={profile} /></div>}
       {!readOnly && <div className="d-flex justify-content-center gap-2 mt-4 flex-wrap">
         {chronicle && !chronicle.ended && !chronicle.complete && <button className="btn btn-gold" onClick={onChronicleNext}>Continue the Chronicle →</button>}
         {chronicle && (chronicle.ended || chronicle.complete) && <button className="btn btn-gold" onClick={onChronicleNext}>See how the Chronicle ends →</button>}

@@ -83,3 +83,15 @@ test('Haymitch\'s promise to Lenore Dove bends the timeline toward rebellion; un
   while (!d.complete && !d.ended) { d = skipYear(d); assert.ok(d.unrest >= 0 && d.unrest <= 100); }
   assert.ok(d.events.filter(e => e.kind === 'news').length >= 1);
 });
+
+test('victors come back as veterans with traits and scars', async () => {
+  const { applyVeterans } = await import('../src/engine/chronicle.js');
+  let c = newChronicle(76); c.rebellionFrom = null;
+  c = skipYear(c); c.rebellionFrom = null; c.unrest = 0;
+  const v = c.history.at(-1).victors[0];
+  const vet = c.veterans[`${v.name}|${v.district}`];
+  assert.ok(vet && vet.games.includes(76) && (vet.traits.length || vet.scars.length));
+  const [r] = applyVeterans(c, [{ name: v.name, district: v.district, gender: v.gender, archetype: 'Fighter' }]);
+  assert.deepEqual(r.traits, vet.traits);
+  assert.ok(r.statBonus && typeof r.startSanity === 'number');
+});

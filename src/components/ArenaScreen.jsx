@@ -10,13 +10,14 @@ import HScroll from './HScroll.jsx';
 import FocusFight from './FocusFight.jsx';
 import DirectorPanel from './DirectorPanel.jsx';
 import LaunchCountdown from './LaunchCountdown.jsx';
+import { BetPanel, GiftPanel } from './Capitol.jsx';
 import { audio } from '../audio/audio.js';
 
 const SPEEDS = [1600, 1000, 650, 380, 160];
 // Slower speeds also wait a little longer for long cards, so there is time to read them.
 const readDelay = (ev, speed) => SPEEDS[speed] + (speed <= 2 && ev ? String(ev.text).split(/\s+/).length * (3 - speed) * 18 : 0);
 
-export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, remote = null }) {
+export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, remote = null, profile = null, onProfile }) {
   const watching = !!remote; // a friend following the host's Games: everything comes from the host
   const g = game;
   const [, force] = useState(0);
@@ -38,6 +39,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
   const [launch, setLaunch] = useState(null); // the bloodbath, held back while the countdown runs
   const [launchLeft, setLaunchLeft] = useState(null);
   const [launchStep, setLaunchStep] = useState(-2);
+  const [showGift, setShowGift] = useState(false);
   const lastFocus = useRef(null);
   const T = g.tributes;
 
@@ -188,6 +190,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
             {g.control?.role !== 'observer' && <button className={`btn ${showControl ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => setShowControl(s => !s)}>{g.control.role === 'president' ? '🌹 Act as President' : '🎛 Act as Gamemaker'}{g.control.queue.length ? ` (${g.control.queue.length})` : ''}</button>}
             <button className="btn btn-outline-gold d-lg-none" onClick={() => setShowTracker(s => !s)}>Tributes</button>
             {g.settings.director && !g.finished && <button className={`btn ${showDirector ? 'btn-crimson' : 'btn-outline-gold'}`} onClick={() => setShowDirector(s => !s)}>🎬<span className="d-none d-md-inline"> Director</span>{g.doomed?.length ? ` (${g.doomed.length})` : ''}</button>}
+            {profile && !g.finished && !g.settings.daily && revealed.phase >= 0 && <button className={`btn ${showGift ? 'btn-crimson' : 'btn-outline-gold'}`} title="Spend sponsor coins on a parachute" onClick={() => setShowGift(s => !s)}>🪂<span className="d-none d-md-inline"> Sponsor</span></button>}
             {onSave && <button className="btn btn-outline-gold" title="Save and continue later" onClick={onSave}>💾<span className="d-none d-md-inline"> Save</span></button>}
           </div>}
         </div>
@@ -195,6 +198,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
 
       <div className="row g-3">
         <div className={showTracker ? 'col-lg-8' : 'col-12'}>
+          {showGift && profile && !watching && !g.finished && <GiftPanel game={g} view={view} profile={profile} onProfile={onProfile} onClose={() => setShowGift(false)} />}
           {showDirector && g.settings.director && !g.finished && <DirectorPanel game={g} view={view} onClose={() => setShowDirector(false)} onChange={rerender} />}
           {showControl && g.control?.role !== 'observer' && !g.finished && <ControlRoom game={g} view={view} onClose={() => setShowControl(false)} onChange={rerender} />}
           {revealed.phase < 0 && (
@@ -203,6 +207,7 @@ export default function ArenaScreen({ game, onFinish, onPhase, onSave, onUi, rem
               {T.some(t => t.death?.day === 0) && <div className="tiny text-muted-capitol mb-2">Never reached the arena: {T.filter(t => t.death?.day === 0).map(t => `${t.name} (D${t.district})`).join(', ')}</div>}
               <div className="font-serif fs-5 text-gold-pale fst-italic mb-3">“Ladies and gentlemen, let the {g.settings.title.replace(/^The /, '')} begin!”</div>
               {watching ? <div className="tiny text-muted-capitol">Waiting for the host to start the countdown…</div> : <button className="btn btn-crimson btn-lg" onClick={startLaunch}>Start the countdown</button>}
+              {profile && !watching && <BetPanel game={g} profile={profile} onProfile={onProfile} />}
             </div>
           )}
           {revealed.phase >= 0 && (
