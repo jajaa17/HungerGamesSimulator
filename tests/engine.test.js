@@ -297,3 +297,30 @@ test('after the Games: recap, crowning, Caesar\'s interview, parade and Victors\
   V.closeInterview(g, vic);
   assert.equal(v.defiance, before + 1);
 });
+
+test('plot armour never stalls the Games with fated victors or Two Victors (issue #1)', () => {
+  const p = PRESETS['74th'];
+  const id = n => p.tributes.findIndex(t => t.name === n);
+  const setups = [
+    { victorCount: 1, main: ['Rue'], fated: ['Cato'] },
+    { victorCount: 2, main: ['Rue'], fated: ['Cato', 'Clove'] },
+    { victorCount: 2, main: ['Katniss Everdeen', 'Peeta Mellark'], fated: [] },
+    { victorCount: 2, main: ['Rue'], fated: [] },
+    { victorCount: 1, main: ['Rue', 'Thresh'], fated: [] },
+  ];
+  for (const s of setups) {
+    s.main.concat(s.fated).forEach(n => assert.ok(id(n) >= 0, n));
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = createGame(p.tributes, { arena: p.arena, gameNumber: 74, bonds: structuredClone(p.bonds), victorCount: s.victorCount, plotArmour: true,
+        mainCharacters: s.main.map(id), fatedVictors: s.fated.map(id) }, seed);
+      runPrequel(g, p);
+      let n = 0;
+      while (!g.finished && n++ < 300) runNextPhase(g);
+      const tag = `${JSON.stringify(s)} seed ${seed}`;
+      assert.ok(g.finished, `finished: ${tag}`);
+      assert.ok(g.victors.length >= 1 && g.victors.length <= 2, `victors: ${tag}`);
+      s.fated.slice(0, 2).forEach(n2 => assert.ok(g.victors.includes(id(n2)), `fated ${n2} wins: ${tag}`));
+      assert.doesNotMatch(capitolBroadcast(g).join(' '), /undefined/);
+    }
+  }
+});

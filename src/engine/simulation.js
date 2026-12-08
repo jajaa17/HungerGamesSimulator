@@ -78,7 +78,14 @@ export function createGame(roster, options = {}, seed = Math.floor(Math.random()
 function chooseDestinedPair(g) {
   const { settings: st, tributes: T, rng: r } = g;
   if (st.victorCount !== 2 || st.fatedVictors.length >= 2 || T.length < 2) return;
-  const first = st.fatedVictors.length ? T[st.fatedVictors[0]] : null;
+  const mains = st.plotArmour ? (st.mainCharacters || []).map(id => T[id]).filter(t => t && !st.fatedVictors.includes(t.id)) : [];
+  if (mains.length >= 2 && !st.fatedVictors.length) { // plot armour: the story's heroes are the pair
+    const [a, b] = mains;
+    g.destined = [a.id, b.id];
+    if (!(a.career && b.career)) g.bonds.push({ ids: [...g.destined], chance: 1, after: 1 });
+    return;
+  }
+  const first = st.fatedVictors.length ? T[st.fatedVictors[0]] : mains[0] || null;
   const bondPairs = g.bonds.map(b => (b.ids ? b.ids : (b.names || []).map(n => T.find(t => t.name === n)?.id)).filter(id => id != null))
     .filter(ids => ids.length >= 2 && (!first || ids.includes(first.id)));
   let pair;
@@ -110,10 +117,19 @@ const alliesOf = (g, t) => (t.alliance == null ? [] :
 const isAlly = (a, b) => a.alliance != null && a.alliance === b.alliance;
 // How many tributes the Games end with: one Victor, or two when the player asked for two.
 const floorOf = g => (g.settings.victorCount === 2 ? 2 : 1);
-const fated = (g, t) => g.settings.fatedVictors.includes(t.id) || !!g.destined?.includes(t.id) || !!g.control?.protectedNow?.has(t.id) || armoured(g, t);
-// Plot armour: main characters can't die while anyone else is left. Then they face each other.
-const armoured = (g, t) => !!g.settings.plotArmour && g.settings.mainCharacters.includes(t.id)
-  && g.tributes.some(o => o.alive && !g.settings.mainCharacters.includes(o.id));
+// Fated: the player's fated victors, the secret Two Victors pair, Control Room protection, plot armour.
+// In overtime (everyone left is protected and there are too many of them) only the first
+// fated victors up to the victor count stay protected, so the Games can always end.
+// Two fated victors are both crowned even in a one-victor Games, so they count as the cap.
+const victorCap = g => Math.max(floorOf(g), Math.min(2, g.settings.fatedVictors.length));
+const hardFated = (g, t) => g.overtime
+  ? g.settings.fatedVictors.slice(0, victorCap(g)).includes(t.id)
+  : g.settings.fatedVictors.includes(t.id) || !!g.destined?.includes(t.id) || !!g.control?.protectedNow?.has(t.id);
+const fated = (g, t) => hardFated(g, t) || armoured(g, t);
+// Plot armour: main characters can't die while anyone unprotected is left. Then they face the
+// fated victors, and each other.
+const armoured = (g, t) => !g.overtime && !!g.settings.plotArmour && g.settings.mainCharacters.includes(t.id)
+  && g.tributes.some(o => o.alive && !g.settings.mainCharacters.includes(o.id) && !hardFated(g, o));
 const hasStatus = (t, s) => t.status.includes(s);
 const addStatus = (t, s) => { if (!t.status.includes(s)) t.status.push(s); };
 const dropStatus = (t, s) => { t.status = t.status.filter(x => x !== s); };
@@ -395,6 +411,11 @@ function newPhase(g, kind, label) {
 
 function checkEnd(g, phase) {
   const left = alive(g);
+  // Nobody left is allowed to die, and there are more of them than victors: protection gives way.
+  if (!g.overtime && left.length > victorCap(g) && left.every(t => fated(g, t))) {
+    g.overtime = true;
+    g.timeline.push({ day: g.day, text: 'Every tribute left was protected. The Gamemakers let the arena decide.' });
+  }
   if (floorOf(g) === 1 && g.settings.ruleChange && g.rule.announced && !g.finished && left.length === 2 && left[0].district === left[1].district && isAlly(left[0], left[1])) {
     finishRuleChange(g, phase, left);
     return;
