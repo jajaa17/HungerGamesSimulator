@@ -674,6 +674,9 @@ html { overflow-x: hidden; }
 
 /* ===== Event cards never overflow, at any width or text size (A25 with large system fonts) ===== */
 .event-card > .portraits { flex: 0 0 auto; }
+/* Some browsers (Firefox, Safari) let images in a flex row shrink narrower than their set width. */
+.portrait, .event-card .portraits .row-p > *, .name-chip > img { flex-shrink: 0; }
+.event-card .portraits .row-p { flex-wrap: nowrap; }
 .event-card > .flex-fill, .story-card > .flex-fill, .story-card .flex-fill { min-width: 0; }
 .story-line, .story-card { overflow-wrap: anywhere; }
 .name-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
